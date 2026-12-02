@@ -1,11 +1,13 @@
 // QuanCu-TinhCu simple viewer.
 // Config points for later moves (custom domain / data on another server):
 const DATA_BASE_URL = "data/pmtiles/"; // relative; can become an absolute tile/API URL later
+// Esri World Light Gray Canvas (no API key; CARTO basemaps now require one).
+// Note Esri tile order is {z}/{y}/{x}.
 const BASEMAP_TILES = [
-  "https://a.basemaps.cartocdn.com/light_all/{z}/{x}/{y}@2x.png",
-  "https://b.basemaps.cartocdn.com/light_all/{z}/{x}/{y}@2x.png",
-  "https://c.basemaps.cartocdn.com/light_all/{z}/{x}/{y}@2x.png",
-  "https://d.basemaps.cartocdn.com/light_all/{z}/{x}/{y}@2x.png",
+  "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}",
+];
+const BASEMAP_LABEL_TILES = [
+  "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Reference/MapServer/tile/{z}/{y}/{x}",
 ];
 
 let strings = {};
@@ -46,7 +48,14 @@ const map = new maplibregl.Map({
         type: "raster",
         tiles: BASEMAP_TILES,
         tileSize: 256,
-        attribution: "© OpenStreetMap contributors © CARTO",
+        maxzoom: 16,
+        attribution: "Esri, HERE, Garmin, © OpenStreetMap contributors",
+      },
+      basemapLabels: {
+        type: "raster",
+        tiles: BASEMAP_LABEL_TILES,
+        tileSize: 256,
+        maxzoom: 16,
       },
       provinces: { type: "vector", url: pmtilesUrl("provinces.pmtiles"), maxzoom: 10 },
       districts: { type: "vector", url: pmtilesUrl("districts.pmtiles"), maxzoom: 12 },
@@ -82,6 +91,7 @@ const map = new maplibregl.Map({
         id: "wards-line", type: "line", source: "capitalWards", "source-layer": "capital_wards", minzoom: 10,
         paint: { "line-color": "#2c7355", "line-width": ["interpolate", ["linear"], ["zoom"], 10, 0.6, 15, 1.6] },
       },
+      { id: "basemap-labels", type: "raster", source: "basemapLabels" },
       {
         id: "provinces-label", type: "symbol", source: "provinces", "source-layer": "provinces",
         minzoom: 5, maxzoom: 10,
