@@ -63,6 +63,9 @@ const map = new maplibregl.Map({
     },
     layers: [
       { id: "basemap", type: "raster", source: "basemap" },
+      // Esri reference (labels) tiles go under the boundaries: drawn on top,
+      // they hid the province lines in the initial view.
+      { id: "basemap-labels", type: "raster", source: "basemapLabels" },
       {
         id: "provinces-fill", type: "fill", source: "provinces", "source-layer": "provinces",
         paint: { "fill-color": "#2b7bbb", "fill-opacity": 0.08 },
@@ -91,7 +94,6 @@ const map = new maplibregl.Map({
         id: "wards-line", type: "line", source: "capitalWards", "source-layer": "capital_wards", minzoom: 10,
         paint: { "line-color": "#2c7355", "line-width": ["interpolate", ["linear"], ["zoom"], 10, 0.6, 15, 1.6] },
       },
-      { id: "basemap-labels", type: "raster", source: "basemapLabels" },
       {
         id: "provinces-label", type: "symbol", source: "provinces", "source-layer": "provinces",
         minzoom: 5, maxzoom: 10,
