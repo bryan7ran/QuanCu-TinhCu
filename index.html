@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <title>Old Vietnam Boundaries</title>
+  <link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet">
+  <link href="styles.css" rel="stylesheet">
+</head>
+<body>
+  <div id="map"></div>
+  <div id="panel">
+    <h1 id="title">Old Vietnam Boundaries</h1>
+    <p id="hint">Tap a province, district, or ward to identify it.</p>
+    <div id="result" hidden>
+      <div id="result-name"></div>
+      <div id="result-detail"></div>
+    </div>
+    <p id="vintage">Boundaries: GADM 4.1 vintage as supplied (pre-2025 provinces; pre-2021 districts in Ho Chi Minh City).</p>
+  </div>
+  <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+  <script src="https://unpkg.com/pmtiles@3.2.1/dist/pmtiles.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
