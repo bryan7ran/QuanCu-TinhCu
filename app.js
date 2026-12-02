@@ -20,6 +20,12 @@ async function loadStrings() {
   set("title", "app.title");
   set("hint", "panel.hint");
   set("vintage", "panel.vintage");
+  set("legend-title", "legend.title");
+  set("legend-provinces", "legend.provinces");
+  set("legend-districts", "legend.districts");
+  set("legend-wards", "legend.wards");
+  set("legend-labels", "legend.labels");
+  set("legend-basemap", "legend.basemap");
   if (strings["app.title"]) document.title = strings["app.title"];
 }
 
@@ -127,6 +133,30 @@ map.addControl(
   }),
   "bottom-right"
 );
+
+// Legend layer toggles. Label layers need both their group and Labels on.
+const LAYER_GROUPS = {
+  provinces: ["provinces-fill", "provinces-line", "provinces-label"],
+  districts: ["capitals-line", "districts-fill", "districts-line", "districts-label"],
+  wards: ["wards-fill", "wards-line", "wards-label"],
+  basemap: ["basemap"],
+};
+function applyLegend() {
+  const labelsOn = document.getElementById("toggle-labels").checked;
+  for (const [group, layerIds] of Object.entries(LAYER_GROUPS)) {
+    const groupOn = document.getElementById("toggle-" + group).checked;
+    for (const id of layerIds) {
+      const visible = groupOn && (!id.endsWith("-label") || labelsOn);
+      if (map.getLayer(id)) {
+        map.setLayoutProperty(id, "visibility", visible ? "visible" : "none");
+      }
+    }
+  }
+}
+for (const id of ["provinces", "districts", "wards", "labels", "basemap"]) {
+  document.getElementById("toggle-" + id).addEventListener("change", applyLegend);
+}
+map.on("load", applyLegend);
 
 const IDENTIFY_LAYERS = ["wards-fill", "districts-fill", "provinces-fill"];
 
