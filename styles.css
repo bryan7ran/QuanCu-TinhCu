@@ -55,3 +55,22 @@ html, body {
   color: #777;
   margin: 10px 0 0;
 }
+
+#result-validity {
+  font-size: 13px;
+  color: #444;
+  margin-top: 2px;
+}
+
+#debug {
+  position: absolute;
+  left: 12px;
+  bottom: 12px;
+  background: rgba(0, 0, 0, 0.75);
+  color: #0f0;
+  font-family: ui-monospace, monospace;
+  font-size: 12px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  pointer-events: none;
+}

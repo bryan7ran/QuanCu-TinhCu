@@ -6,9 +6,6 @@ const DATA_BASE_URL = "data/pmtiles/"; // relative; can become an absolute tile/
 const BASEMAP_TILES = [
   "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}",
 ];
-const BASEMAP_LABEL_TILES = [
-  "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Reference/MapServer/tile/{z}/{y}/{x}",
-];
 
 let strings = {};
 async function loadStrings() {
@@ -40,6 +37,7 @@ const map = new maplibregl.Map({
   minZoom: 4,
   maxZoom: 16,
   attributionControl: false,
+  canvasContextAttributes: { preserveDrawingBuffer: true },
   style: {
     version: 8,
     glyphs: "https://demotiles.maplibre.org/font/{fontstack}/{range}.pbf",
@@ -51,28 +49,23 @@ const map = new maplibregl.Map({
         maxzoom: 16,
         attribution: "Esri, HERE, Garmin, © OpenStreetMap contributors",
       },
-      basemapLabels: {
-        type: "raster",
-        tiles: BASEMAP_LABEL_TILES,
-        tileSize: 256,
-        maxzoom: 16,
-      },
       provinces: { type: "vector", url: pmtilesUrl("provinces.pmtiles"), maxzoom: 10 },
       districts: { type: "vector", url: pmtilesUrl("districts.pmtiles"), maxzoom: 12 },
       capitalWards: { type: "vector", url: pmtilesUrl("capital-wards.pmtiles"), maxzoom: 14 },
+      selected: { type: "geojson", data: { type: "FeatureCollection", features: [] } },
     },
     layers: [
       { id: "basemap", type: "raster", source: "basemap" },
-      // Esri reference (labels) tiles go under the boundaries: drawn on top,
-      // they hid the province lines in the initial view.
-      { id: "basemap-labels", type: "raster", source: "basemapLabels" },
+      // No Esri reference/label layer: it hid province lines in the initial
+      // view and shows current (post-2025) province names. Controllable
+      // basemap tiling is a future to-do (decision record line 35).
       {
         id: "provinces-fill", type: "fill", source: "provinces", "source-layer": "provinces",
-        paint: { "fill-color": "#2b7bbb", "fill-opacity": 0.08 },
+        paint: { "fill-color": "#2b7bbb", "fill-opacity": 0.14 },
       },
       {
         id: "provinces-line", type: "line", source: "provinces", "source-layer": "provinces",
-        paint: { "line-color": "#1d5c8a", "line-width": ["interpolate", ["linear"], ["zoom"], 4, 0.6, 10, 1.6] },
+        paint: { "line-color": "#1d5c8a", "line-width": ["interpolate", ["linear"], ["zoom"], 4, 1.2, 10, 2.2] },
       },
       {
         id: "capitals-line", type: "line", source: "districts", "source-layer": "capitals", minzoom: 7,
@@ -93,6 +86,18 @@ const map = new maplibregl.Map({
       {
         id: "wards-line", type: "line", source: "capitalWards", "source-layer": "capital_wards", minzoom: 10,
         paint: { "line-color": "#2c7355", "line-width": ["interpolate", ["linear"], ["zoom"], 10, 0.6, 15, 1.6] },
+      },
+      {
+        id: "selected-fill", type: "fill", source: "selected",
+        paint: { "fill-color": "#ffd54d", "fill-opacity": 0.28 },
+      },
+      {
+        id: "selected-glow", type: "line", source: "selected",
+        paint: { "line-color": "#ffb300", "line-width": 9, "line-blur": 6, "line-opacity": 0.85 },
+      },
+      {
+        id: "selected-line", type: "line", source: "selected",
+        paint: { "line-color": "#e65100", "line-width": 2.5 },
       },
       {
         id: "provinces-label", type: "symbol", source: "provinces", "source-layer": "provinces",
@@ -125,13 +130,29 @@ map.addControl(
 
 const IDENTIFY_LAYERS = ["wards-fill", "districts-fill", "provinces-fill"];
 
+// Validity end dates by level/vintage. Start dates are not in the GADM
+// vintage yet, so the card shows "— to <end>" until per-feature
+// valid-from data exists (future amalgamation slider work).
+function validityText(props) {
+  const hcmcDistrict =
+    props.level === 2 && (props.province === "Hồ Chí Minh" || props.name === "Hồ Chí Minh");
+  const key = hcmcDistrict ? "validity.to2020" : "validity.to2025";
+  const fallback = hcmcDistrict ? "— to 31 Dec 2020" : "— to 30 Jun 2025";
+  return (strings["label.validity"] || "Valid") + ": " + (strings[key] || fallback);
+}
+
 map.on("click", (event) => {
   const features = map.queryRenderedFeatures(event.point, { layers: IDENTIFY_LAYERS });
   const result = document.getElementById("result");
   if (!features.length) {
     result.hidden = true;
+    map.getSource("selected").setData({ type: "FeatureCollection", features: [] });
     return;
   }
+  map.getSource("selected").setData({
+    type: "FeatureCollection",
+    features: [{ type: "Feature", geometry: features[0].geometry, properties: {} }],
+  });
   const props = features[0].properties;
   const levelKey =
     props.level === 3 ? "level.ward" : props.level === 2 ? "level.district" : "level.province";
@@ -140,7 +161,41 @@ map.on("click", (event) => {
   if (props.province) parts.push((strings["label.province"] || "Province") + ": " + props.province);
   document.getElementById("result-name").textContent = props.name;
   document.getElementById("result-detail").textContent = parts.join(" · ");
+  document.getElementById("result-validity").textContent = validityText(props);
   result.hidden = false;
 });
+
+// Debug overlay: press "d" (or load with ?debug=1) for zoom/center readout.
+const debugEl = document.getElementById("debug");
+function updateDebug() {
+  const c = map.getCenter();
+  debugEl.textContent =
+    "z " + map.getZoom().toFixed(2) +
+    " · " + c.lng.toFixed(4) + ", " + c.lat.toFixed(4);
+}
+if (new URLSearchParams(window.location.search).has("debug")) debugEl.hidden = false;
+document.addEventListener("keydown", (event) => {
+  if (event.key === "d" || event.key === "D") {
+    debugEl.hidden = !debugEl.hidden;
+    updateDebug();
+  }
+});
+map.on("move", updateDebug);
+map.on("load", () => {
+  updateDebug();
+  map.triggerRepaint();
+});
+// PMTiles sources resolve asynchronously; without a nudge the initial
+// view can stay blank until the first pan/zoom (verified locally).
+let nudged = false;
+function nudge() {
+  if (!nudged) {
+    nudged = true;
+    map.jumpTo({ center: map.getCenter(), zoom: map.getZoom() });
+  }
+}
+setTimeout(nudge, 5000);
+updateDebug();
+window.map = map; // console debugging
 
 loadStrings();
