@@ -198,10 +198,23 @@ def label_features(features):
     return out
 
 
+def boundary_features(features):
+    """Polygon boundaries as lines, for the stroke layers.
+
+    Stroking the clipped polygon fragments instead draws a straight line
+    along every tile edge a polygon crosses. A clipped line simply ends
+    at the tile edge and continues in the neighbouring tile.
+    """
+    return [
+        {"geometry": f["geometry"].boundary, "properties": f["properties"]}
+        for f in features
+    ]
+
+
 def tile_features(features, tree, tile):
     bounds = mercantile.bounds(tile)
-    pad_x = (bounds.east - bounds.west) * (64 / 4096)
-    pad_y = (bounds.north - bounds.south) * (64 / 4096)
+    pad_x = (bounds.east - bounds.west) * (64 / 16384)
+    pad_y = (bounds.north - bounds.south) * (64 / 16384)
     clip_box = box(
         bounds.west - pad_x, bounds.south - pad_y,
         bounds.east + pad_x, bounds.north + pad_y,
@@ -219,7 +232,8 @@ def tile_features(features, tree, tile):
         if geom.is_empty:
             continue
         if geom.geom_type == "GeometryCollection":
-            parts = [g for g in geom.geoms if g.geom_type in ("Polygon", "MultiPolygon")]
+            parts = [g for g in geom.geoms if g.geom_type in
+                     ("Polygon", "MultiPolygon", "LineString", "MultiLineString")]
             if not parts:
                 continue
             from shapely.ops import unary_union
@@ -350,13 +364,17 @@ def main():
     write_pmtiles(
         "provinces.pmtiles",
         [("provinces", province_features(level1)),
+         ("provinces_lines", boundary_features(province_features(level1))),
          ("provinces_labels", label_features(province_features(level1)))],
         4, 8,
         "Old province-level boundaries (63 units, pre-2025)",
     )
     write_pmtiles(
         "districts.pmtiles",
-        [("districts", district_features(level2)), ("capitals", capitals),
+        [("districts", district_features(level2)),
+         ("districts_lines", boundary_features(district_features(level2))),
+         ("capitals", capitals),
+         ("capitals_lines", boundary_features(capitals)),
          ("districts_labels", label_features(district_features(level2)))],
         7, 10,
         "Districts in the 5 centrally governed cities; provincial capital outlines",
@@ -364,6 +382,7 @@ def main():
     write_pmtiles(
         "capital-wards.pmtiles",
         [("capital_wards", ward_features(level3)),
+         ("capital_wards_lines", boundary_features(ward_features(level3))),
          ("capital_wards_labels", label_features(ward_features(level3)))],
         10, 12,
         "Wards/communes inside provincial capitals",

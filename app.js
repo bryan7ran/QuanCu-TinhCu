@@ -1,6 +1,6 @@
 // QuanCu-TinhCu simple viewer.
 // Config points for later moves (custom domain / data on another server):
-const APP_VERSION = "0.3.0"; // bump on every push; shown in debug overlay
+const APP_VERSION = "0.4.0"; // bump on every push; shown in debug overlay
 const DATA_BASE_URL = "data/pmtiles/"; // relative; can become an absolute tile/API URL later
 // Esri World Light Gray Canvas (no API key; CARTO basemaps now require one).
 // Note Esri tile order is {z}/{y}/{x}.
@@ -71,11 +71,11 @@ const map = new maplibregl.Map({
         paint: { "fill-color": "#2b7bbb", "fill-opacity": 0.14 },
       },
       {
-        id: "provinces-line", type: "line", source: "provinces", "source-layer": "provinces",
+        id: "provinces-line", type: "line", source: "provinces", "source-layer": "provinces_lines",
         paint: { "line-color": "#1d5c8a", "line-width": ["interpolate", ["linear"], ["zoom"], 4, 1.2, 10, 2.2] },
       },
       {
-        id: "capitals-line", type: "line", source: "districts", "source-layer": "capitals", minzoom: 7,
+        id: "capitals-line", type: "line", source: "districts", "source-layer": "capitals_lines", minzoom: 7,
         paint: { "line-color": "#8a5a1d", "line-width": 1.4, "line-dasharray": [3, 2] },
       },
       {
@@ -83,7 +83,7 @@ const map = new maplibregl.Map({
         paint: { "fill-color": "#e07b39", "fill-opacity": 0.10 },
       },
       {
-        id: "districts-line", type: "line", source: "districts", "source-layer": "districts", minzoom: 7,
+        id: "districts-line", type: "line", source: "districts", "source-layer": "districts_lines", minzoom: 7,
         paint: { "line-color": "#b35a1e", "line-width": ["interpolate", ["linear"], ["zoom"], 7, 0.7, 13, 1.8] },
       },
       {
@@ -91,7 +91,7 @@ const map = new maplibregl.Map({
         paint: { "fill-color": "#3d9970", "fill-opacity": 0.12 },
       },
       {
-        id: "wards-line", type: "line", source: "capitalWards", "source-layer": "capital_wards", minzoom: 10,
+        id: "wards-line", type: "line", source: "capitalWards", "source-layer": "capital_wards_lines", minzoom: 10,
         paint: { "line-color": "#2c7355", "line-width": ["interpolate", ["linear"], ["zoom"], 10, 0.6, 15, 1.6] },
       },
       {
