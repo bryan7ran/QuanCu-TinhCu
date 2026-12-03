@@ -1,5 +1,6 @@
 // QuanCu-TinhCu simple viewer.
 // Config points for later moves (custom domain / data on another server):
+const APP_VERSION = "0.2.0"; // bump on every push; shown in debug overlay
 const DATA_BASE_URL = "data/pmtiles/"; // relative; can become an absolute tile/API URL later
 // Esri World Light Gray Canvas (no API key; CARTO basemaps now require one).
 // Note Esri tile order is {z}/{y}/{x}.
@@ -197,12 +198,33 @@ map.on("click", (event) => {
 
 // Debug overlay: press "d" (or load with ?debug=1) for zoom/center readout.
 const debugEl = document.getElementById("debug");
-function updateDebug() {
+debugEl.innerHTML = '<span id="debug-text"></span> <button id="debug-copy" type="button">Copy</button>';
+function debugText() {
   const c = map.getCenter();
-  debugEl.textContent =
-    "z " + map.getZoom().toFixed(2) +
-    " · " + c.lng.toFixed(4) + ", " + c.lat.toFixed(4);
+  return (
+    "v" + APP_VERSION +
+    " · z " + map.getZoom().toFixed(2) +
+    " · " + c.lng.toFixed(4) + ", " + c.lat.toFixed(4)
+  );
 }
+function updateDebug() {
+  document.getElementById("debug-text").textContent = debugText();
+}
+document.getElementById("debug-copy").addEventListener("click", async (event) => {
+  const payload = debugText() + " · " + window.location.href + " · " + navigator.userAgent;
+  try {
+    await navigator.clipboard.writeText(payload);
+  } catch (e) {
+    const ta = document.createElement("textarea");
+    ta.value = payload;
+    document.body.appendChild(ta);
+    ta.select();
+    document.execCommand("copy");
+    ta.remove();
+  }
+  event.target.textContent = "Copied";
+  setTimeout(() => { event.target.textContent = "Copy"; }, 1500);
+});
 if (new URLSearchParams(window.location.search).has("debug")) debugEl.hidden = false;
 document.addEventListener("keydown", (event) => {
   if (event.key === "d" || event.key === "D") {

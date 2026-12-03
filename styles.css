@@ -72,7 +72,12 @@ html, body {
   font-size: 12px;
   padding: 6px 8px;
   border-radius: 6px;
-  pointer-events: none;
+  z-index: 2;
+}
+
+#debug-copy {
+  font: inherit;
+  cursor: pointer;
 }
 
 #legend {
