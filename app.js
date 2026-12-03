@@ -1,6 +1,6 @@
 // QuanCu-TinhCu simple viewer.
 // Config points for later moves (custom domain / data on another server):
-const APP_VERSION = "0.6.0"; // bump on every push; shown in debug overlay
+const APP_VERSION = "0.7.0"; // bump on every push; shown in debug overlay
 const DATA_BASE_URL = "data/pmtiles/"; // relative; can become an absolute tile/API URL later
 // Esri World Light Gray Canvas (no API key; CARTO basemaps now require one).
 // Note Esri tile order is {z}/{y}/{x}.
@@ -31,6 +31,8 @@ async function loadStrings() {
   set("legend-current-2025-wards", "legend.current2025Wards");
   set("legend-current-2026-provinces", "legend.current2026Provinces");
   set("legend-current-2026-wards", "legend.current2026Wards");
+  set("mode-provincial", "mode.provincial");
+  set("mode-subprovincial", "mode.subprovincial");
   if (strings["app.title"]) document.title = strings["app.title"];
 }
 
@@ -144,11 +146,39 @@ const map = new maplibregl.Map({
       // basemap tiling is a future to-do (decision record line 35).
       {
         id: "provinces-fill", type: "fill", source: "provinces", "source-layer": "provinces",
+        filter: ["!=", ["get", "disputed"], 1],
         paint: { "fill-color": "#2b7bbb", "fill-opacity": 0.14 },
       },
       {
         id: "provinces-line", type: "line", source: "provinces", "source-layer": "provinces_lines",
+        filter: ["!=", ["get", "disputed"], 1],
         paint: { "line-color": "#1d5c8a", "line-width": ["interpolate", ["linear"], ["zoom"], 4, 1.2, 10, 2.2] },
+      },
+      // Disputed island districts omitted by GADM (Hoang Sa/Truong Sa):
+      // same blue family as old provinces, dashed to mark disputed status.
+      {
+        id: "provinces-disputed-fill", type: "fill", source: "provinces", "source-layer": "provinces",
+        filter: ["==", ["get", "disputed"], 1],
+        paint: { "fill-color": "#2b7bbb", "fill-opacity": 0.20 },
+      },
+      {
+        id: "provinces-disputed-line", type: "line", source: "provinces", "source-layer": "provinces_lines",
+        filter: ["==", ["get", "disputed"], 1],
+        paint: {
+          "line-color": "#1d5c8a",
+          "line-width": ["interpolate", ["linear"], ["zoom"], 4, 1.4, 10, 2.2],
+          "line-dasharray": [3, 2],
+        },
+      },
+      {
+        id: "provinces-disputed-marker", type: "circle", source: "provinces",
+        "source-layer": "provinces_labels",
+        filter: ["==", ["get", "disputed"], 1],
+        paint: {
+          "circle-radius": ["interpolate", ["linear"], ["zoom"], 4, 4, 8, 6, 12, 5],
+          "circle-color": "rgba(43, 123, 187, 0.25)",
+          "circle-stroke-color": "#1d5c8a", "circle-stroke-width": 1.6,
+        },
       },
       {
         id: "capitals-line", type: "line", source: "districts", "source-layer": "capitals_lines", minzoom: 7,
@@ -185,8 +215,21 @@ const map = new maplibregl.Map({
       },
       {
         id: "provinces-label", type: "symbol", source: "provinces", "source-layer": "provinces_labels",
+        filter: ["!=", ["get", "disputed"], 1],
         minzoom: 5, maxzoom: 10,
         layout: { "text-field": ["get", "name"], "text-font": ["Noto Sans Regular"], "text-size": 11 },
+        paint: { "text-color": "#14405e", "text-halo-color": "#ffffff", "text-halo-width": 1.2 },
+      },
+      {
+        id: "provinces-disputed-label", type: "symbol", source: "provinces",
+        "source-layer": "provinces_labels",
+        filter: ["==", ["get", "disputed"], 1],
+        minzoom: 4, maxzoom: 12,
+        layout: {
+          "text-field": ["get", "name"], "text-font": ["Noto Sans Regular"],
+          "text-size": 11, "text-offset": [0, 0.9], "text-anchor": "top",
+          "text-allow-overlap": true,
+        },
         paint: { "text-color": "#14405e", "text-halo-color": "#ffffff", "text-halo-width": 1.2 },
       },
       {
@@ -208,14 +251,16 @@ map.addControl(new maplibregl.NavigationControl(), "top-right");
 map.addControl(
   new maplibregl.AttributionControl({
     compact: true,
-    customAttribution: "Old boundaries: GADM 4.1 · Current: thanglequoc (MIT) / sapnhap.bando.com.vn",
+    customAttribution: "Old boundaries: GADM 4.1; disputed islands thanglequoc (MIT) / sapnhap.bando.com.vn · Current: thanglequoc (MIT) / sapnhap.bando.com.vn",
   }),
   "bottom-right"
 );
 
 // Legend layer toggles. Label layers need both their group and Labels on.
 const LAYER_GROUPS = {
-  provinces: ["provinces-fill", "provinces-line", "provinces-label"],
+  provinces: ["provinces-fill", "provinces-line", "provinces-label",
+    "provinces-disputed-fill", "provinces-disputed-line",
+    "provinces-disputed-marker", "provinces-disputed-label"],
   districts: ["capitals-line", "districts-fill", "districts-line", "districts-label"],
   wards: ["wards-fill", "wards-line", "wards-label"],
   basemap: ["basemap"],
@@ -229,10 +274,33 @@ for (const vintage of VINTAGE_REGISTRY) {
     ];
   }
 }
+// Two modes over the same ingested vintages/sources: provincial compares
+// province-level layers over time; sub-provincial shows districts/wards.
+// Labels and basemap are shared. Switching mode unchecks (turns off) the
+// outgoing mode's toggles; each mode's toggle state is remembered and
+// restored when you switch back.
+const MODE_GROUPS = {
+  provincial: ["provinces", ...VINTAGE_REGISTRY.map((v) => "current-" + v.id + "-provinces")],
+  subprovincial: ["districts", "wards", ...VINTAGE_REGISTRY.map((v) => "current-" + v.id + "-wards")],
+};
+const SHARED_GROUPS = ["labels", "basemap"];
+let activeMode = "provincial";
+// Remembered toggle state per mode; initial values are the HTML defaults
+// (old provinces/districts/wards on, current layers off).
+const modeToggleState = { provincial: {}, subprovincial: {} };
+for (const [mode, groups] of Object.entries(MODE_GROUPS)) {
+  for (const group of groups) {
+    modeToggleState[mode][group] = document.getElementById("toggle-" + group).checked;
+  }
+}
+function groupInActiveMode(group) {
+  return MODE_GROUPS[activeMode].includes(group) || SHARED_GROUPS.includes(group);
+}
 function applyLegend() {
   const labelsOn = document.getElementById("toggle-labels").checked;
   for (const [group, layerIds] of Object.entries(LAYER_GROUPS)) {
-    const groupOn = document.getElementById("toggle-" + group).checked;
+    const groupOn = groupInActiveMode(group) &&
+      document.getElementById("toggle-" + group).checked;
     for (const id of layerIds) {
       const visible = groupOn && (!id.endsWith("-label") || labelsOn);
       if (map.getLayer(id)) {
@@ -240,6 +308,43 @@ function applyLegend() {
       }
     }
   }
+  // Legend shows only the active mode's groups plus shared toggles.
+  for (const [mode, groups] of Object.entries(MODE_GROUPS)) {
+    for (const group of groups) {
+      document.getElementById("row-" + group).hidden = mode !== activeMode;
+    }
+  }
+  for (const mode of Object.keys(MODE_GROUPS)) {
+    const btn = document.getElementById("mode-" + mode);
+    btn.classList.toggle("active", mode === activeMode);
+    btn.setAttribute("aria-pressed", mode === activeMode ? "true" : "false");
+  }
+}
+function setMode(mode) {
+  if (mode === activeMode || !MODE_GROUPS[mode]) return;
+  // Remember outgoing state, then turn its toggles off.
+  for (const group of MODE_GROUPS[activeMode]) {
+    const box = document.getElementById("toggle-" + group);
+    modeToggleState[activeMode][group] = box.checked;
+    box.checked = false;
+  }
+  activeMode = mode;
+  // Restore incoming mode's remembered toggles.
+  for (const group of MODE_GROUPS[activeMode]) {
+    document.getElementById("toggle-" + group).checked =
+      !!modeToggleState[activeMode][group];
+  }
+  // Selection/identify belonged to the other mode's layers; clear it.
+  document.getElementById("result").hidden = true;
+  if (map.getSource("selectedFill")) {
+    map.getSource("selectedFill").setData({ type: "FeatureCollection", features: [] });
+    map.getSource("selectedLine").setData({ type: "FeatureCollection", features: [] });
+  }
+  applyLegend();
+}
+for (const mode of Object.keys(MODE_GROUPS)) {
+  document.getElementById("mode-" + mode)
+    .addEventListener("click", () => setMode(mode));
 }
 for (const id of [...Object.keys(LAYER_GROUPS), "labels"]) {
   document.getElementById("toggle-" + id).addEventListener("change", applyLegend);
@@ -252,11 +357,13 @@ const IDENTIFY_LAYERS = [
     vintageLayerId(v, "wards", "fill"),
     vintageLayerId(v, "provinces", "fill"),
   ]),
-  "wards-fill", "districts-fill", "provinces-fill",
+  "wards-fill", "districts-fill", "provinces-disputed-fill",
+  "provinces-disputed-marker", "provinces-fill",
 ];
 // Chronological order for the point-history list.
 const HISTORY_LAYERS = [
   ["provinces-fill", "Old province"],
+  ["provinces-disputed-fill", "Old island district (disputed)"],
   ["districts-fill", "Old district"],
   ["wards-fill", "Old capital ward"],
   ...VINTAGE_REGISTRY.flatMap((v) => [
@@ -264,12 +371,32 @@ const HISTORY_LAYERS = [
     [vintageLayerId(v, "wards", "fill"), "Ward " + v.id],
   ]),
 ];
+// Fill layer -> legend group, so identify/history only consider the
+// active mode's layers.
+const LAYER_GROUP_OF = {
+  "provinces-fill": "provinces",
+  "provinces-disputed-fill": "provinces",
+  "provinces-disputed-marker": "provinces",
+  "districts-fill": "districts",
+  "wards-fill": "wards",
+};
+for (const vintage of VINTAGE_REGISTRY) {
+  for (const kind of ["provinces", "wards"]) {
+    LAYER_GROUP_OF[vintageLayerId(vintage, kind, "fill")] =
+      "current-" + vintage.id + "-" + kind;
+  }
+}
+function activeIdentifyLayers() {
+  return IDENTIFY_LAYERS.filter((id) => groupInActiveMode(LAYER_GROUP_OF[id]));
+}
 // Fill layer -> vector source + source layers, for rebuilding a whole
 // selected feature from its tile fragments.
 const IDENTIFY_SOURCES = {
   "wards-fill": ["capitalWards", "capital_wards", "capital_wards_lines"],
   "districts-fill": ["districts", "districts", "districts_lines"],
   "provinces-fill": ["provinces", "provinces", "provinces_lines"],
+  "provinces-disputed-fill": ["provinces", "provinces", "provinces_lines"],
+  "provinces-disputed-marker": ["provinces", "provinces", "provinces_lines"],
 };
 for (const vintage of VINTAGE_REGISTRY) {
   for (const kind of ["provinces", "wards"]) {
@@ -310,10 +437,11 @@ function validityText(props) {
 }
 
 map.on("click", (event) => {
-  const rendered = map.queryRenderedFeatures(event.point, { layers: IDENTIFY_LAYERS });
+  const identifyLayers = activeIdentifyLayers();
+  const rendered = map.queryRenderedFeatures(event.point, { layers: identifyLayers });
   const byLayer = {};
   for (const f of rendered) if (!byLayer[f.layer.id]) byLayer[f.layer.id] = f;
-  const features = IDENTIFY_LAYERS.map((id) => byLayer[id]).filter(Boolean);
+  const features = identifyLayers.map((id) => byLayer[id]).filter(Boolean);
   const result = document.getElementById("result");
   if (!features.length) {
     result.hidden = true;
@@ -340,10 +468,12 @@ map.on("click", (event) => {
   document.getElementById("result-name").textContent = props.name;
   document.getElementById("result-detail").textContent = parts.join(" · ");
   document.getElementById("result-validity").textContent = validityText(props);
+  document.getElementById("result-note").textContent =
+    props.note_key ? (strings[props.note_key] || "") : "";
   // Point history across the layers currently rendered at this point
   // (hidden vintages are not queried; a date picker will drive that).
   const history = HISTORY_LAYERS
-    .filter(([id]) => byLayer[id])
+    .filter(([id]) => byLayer[id] && groupInActiveMode(LAYER_GROUP_OF[id]))
     .map(([id, label]) => {
       const p = byLayer[id].properties;
       return label + ": " + p.name + (p.province && p.level === 3 ? ", " + p.province : "");

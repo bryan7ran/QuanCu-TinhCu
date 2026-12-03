@@ -2,7 +2,8 @@
 """Convert the GADM Vietnam shapefiles in this repo to PMTiles vector tiles.
 
 Outputs (data/pmtiles/):
-  provinces.pmtiles      level 1, all 63 old provinces/cities, z4-8
+  provinces.pmtiles      level 1, all 63 old provinces/cities plus the
+                         disputed Hoang Sa/Truong Sa island districts, z4-8
   districts.pmtiles      level 2 districts in the 5 centrally governed cities,
                          plus provincial-capital outlines, z7-10
   capital-wards.pmtiles  level 3 wards/communes inside provincial capitals, z10-12
@@ -28,12 +29,13 @@ import mapbox_vector_tile
 import mercantile
 from pmtiles.tile import Compression, TileType, zxy_to_tileid
 from pmtiles.writer import Writer
-from shapely.geometry import box, shape
+from shapely.geometry import Point, box, shape
 from shapely.strtree import STRtree
 
 ROOT = Path(__file__).resolve().parent.parent
 SHP_DIR = ROOT / "gadm41_VNM_shp"
 OUT_DIR = ROOT / "data" / "pmtiles"
+DISPUTED_PATH = ROOT / "data" / "disputed-old-provinces.geojson"
 
 CENTRAL_CITIES = ["Hà Nội", "Hồ Chí Minh", "Đà Nẵng", "Hải Phòng", "Cần Thơ"]
 
@@ -113,7 +115,7 @@ def load(level):
 
 
 def province_features(rows):
-    return [
+    features = [
         {
             "geometry": r["geometry"],
             "properties": {
@@ -125,6 +127,16 @@ def province_features(rows):
         }
         for r in rows
     ]
+    # GADM omits Hoang Sa/Truong Sa. Add their old island-district geometry
+    # (see attribution in the GeoJSON) flagged disputed so the viewer can
+    # style it dashed within the old blue province layer.
+    disputed = json.loads(DISPUTED_PATH.read_text(encoding="utf-8"))
+    for feat in disputed["features"]:
+        geom = shape(feat["geometry"])
+        if not geom.is_valid:
+            geom = geom.buffer(0)
+        features.append({"geometry": geom, "properties": dict(feat["properties"])})
+    return features
 
 
 def district_features(rows):
@@ -189,10 +201,14 @@ def label_features(features):
     out = []
     for feat in features:
         geom = feat["geometry"]
-        if geom.geom_type == "MultiPolygon":
-            geom = max(geom.geoms, key=lambda g: g.area)
+        if "label_lon" in feat["properties"]:
+            point = Point(feat["properties"]["label_lon"], feat["properties"]["label_lat"])
+        else:
+            if geom.geom_type == "MultiPolygon":
+                geom = max(geom.geoms, key=lambda g: g.area)
+            point = geom.representative_point()
         out.append({
-            "geometry": geom.representative_point(),
+            "geometry": point,
             "properties": feat["properties"],
         })
     return out
@@ -315,7 +331,11 @@ def write_pmtiles(filename, layers, min_zoom, max_zoom, description):
     metadata = {
         "name": filename,
         "description": description,
-        "attribution": "Boundary data: GADM 4.1 (gadm.org), vintage as supplied",
+        "attribution": (
+            "Boundary data: GADM 4.1 (gadm.org), vintage as supplied; "
+            "disputed Hoang Sa/Truong Sa geometry: thanglequoc (MIT) / "
+            "sapnhap.bando.com.vn"
+        ),
         "vector_layers": [
             {
                 "id": name,
@@ -329,6 +349,10 @@ def write_pmtiles(filename, layers, min_zoom, max_zoom, description):
                     "province": "String",
                     "district": "String",
                     "level": "Number",
+                    "disputed": "Number",
+                    "note_key": "String",
+                    "valid_from": "String",
+                    "valid_to": "String",
                 },
             }
             for name, _ in layers
@@ -352,7 +376,27 @@ def write_pmtiles(filename, layers, min_zoom, max_zoom, description):
 
 
 def main():
+    import argparse
+
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--only", choices=["provinces", "districts", "wards"])
+    args = parser.parse_args()
+
     level1 = load(1)
+    provinces = province_features(level1)
+    if args.only in (None, "provinces"):
+        write_pmtiles(
+            "provinces.pmtiles",
+            [("provinces", provinces),
+             ("provinces_lines", boundary_features(provinces)),
+             ("provinces_labels", label_features(provinces))],
+            4, 8,
+            "Old province-level boundaries (63 units, pre-2025) plus "
+            "disputed Hoang Sa/Truong Sa island districts",
+        )
+    if args.only == "provinces":
+        return
+
     level2 = load(2)
     level3 = load(3)
 
@@ -361,15 +405,8 @@ def main():
         f"capital mapping matched {len(capitals)} of {len(CAPITALS)}"
     )
 
-    write_pmtiles(
-        "provinces.pmtiles",
-        [("provinces", province_features(level1)),
-         ("provinces_lines", boundary_features(province_features(level1))),
-         ("provinces_labels", label_features(province_features(level1)))],
-        4, 8,
-        "Old province-level boundaries (63 units, pre-2025)",
-    )
-    write_pmtiles(
+    if args.only in (None, "districts"):
+        write_pmtiles(
         "districts.pmtiles",
         [("districts", district_features(level2)),
          ("districts_lines", boundary_features(district_features(level2))),
@@ -378,15 +415,16 @@ def main():
          ("districts_labels", label_features(district_features(level2)))],
         7, 10,
         "Districts in the 5 centrally governed cities; provincial capital outlines",
-    )
-    write_pmtiles(
+        )
+    if args.only in (None, "wards"):
+        write_pmtiles(
         "capital-wards.pmtiles",
         [("capital_wards", ward_features(level3)),
          ("capital_wards_lines", boundary_features(ward_features(level3))),
          ("capital_wards_labels", label_features(ward_features(level3)))],
         10, 12,
         "Wards/communes inside provincial capitals",
-    )
+        )
 
 
 if __name__ == "__main__":

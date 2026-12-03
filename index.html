@@ -16,21 +16,26 @@
       <div id="result-name"></div>
       <div id="result-detail"></div>
       <div id="result-validity"></div>
+      <div id="result-note"></div>
       <div id="result-history"></div>
     </div>
     <p id="vintage">Boundaries: GADM 4.1 vintage as supplied (pre-2025 provinces; pre-2021 districts in Ho Chi Minh City).</p>
   </div>
   <div id="legend">
     <div id="legend-title">Layers</div>
-    <label><input type="checkbox" id="toggle-provinces" checked> <span class="swatch swatch-provinces"></span><span id="legend-provinces">Provinces</span></label>
-    <label><input type="checkbox" id="toggle-districts" checked> <span class="swatch swatch-districts"></span><span id="legend-districts">Districts / capitals</span></label>
-    <label><input type="checkbox" id="toggle-wards" checked> <span class="swatch swatch-wards"></span><span id="legend-wards">Capital wards</span></label>
-    <label><input type="checkbox" id="toggle-current-2025-provinces"> <span class="swatch swatch-current-2025"></span><span id="legend-current-2025-provinces">Current provinces 2025</span></label>
-    <label><input type="checkbox" id="toggle-current-2025-wards"> <span class="swatch swatch-current-2025-wards"></span><span id="legend-current-2025-wards">Current wards 2025</span></label>
-    <label><input type="checkbox" id="toggle-current-2026-provinces"> <span class="swatch swatch-current-2026"></span><span id="legend-current-2026-provinces">Current provinces 2026</span></label>
-    <label><input type="checkbox" id="toggle-current-2026-wards"> <span class="swatch swatch-current-2026-wards"></span><span id="legend-current-2026-wards">Current wards 2026</span></label>
-    <label><input type="checkbox" id="toggle-labels" checked> <span class="swatch swatch-labels"></span><span id="legend-labels">Labels</span></label>
-    <label><input type="checkbox" id="toggle-basemap" checked> <span class="swatch swatch-basemap"></span><span id="legend-basemap">Basemap</span></label>
+    <div id="mode-switch" role="group" aria-label="Mode">
+      <button type="button" id="mode-provincial" class="active" aria-pressed="true">Provincial</button>
+      <button type="button" id="mode-subprovincial" aria-pressed="false">Sub-provincial</button>
+    </div>
+    <label id="row-provinces"><input type="checkbox" id="toggle-provinces" checked> <span class="swatch swatch-provinces"></span><span id="legend-provinces">Provinces</span></label>
+    <label id="row-districts"><input type="checkbox" id="toggle-districts" checked> <span class="swatch swatch-districts"></span><span id="legend-districts">Districts / capitals</span></label>
+    <label id="row-wards"><input type="checkbox" id="toggle-wards" checked> <span class="swatch swatch-wards"></span><span id="legend-wards">Capital wards</span></label>
+    <label id="row-current-2025-provinces"><input type="checkbox" id="toggle-current-2025-provinces"> <span class="swatch swatch-current-2025"></span><span id="legend-current-2025-provinces">Current provinces 2025</span></label>
+    <label id="row-current-2025-wards"><input type="checkbox" id="toggle-current-2025-wards"> <span class="swatch swatch-current-2025-wards"></span><span id="legend-current-2025-wards">Current wards 2025</span></label>
+    <label id="row-current-2026-provinces"><input type="checkbox" id="toggle-current-2026-provinces"> <span class="swatch swatch-current-2026"></span><span id="legend-current-2026-provinces">Current provinces 2026</span></label>
+    <label id="row-current-2026-wards"><input type="checkbox" id="toggle-current-2026-wards"> <span class="swatch swatch-current-2026-wards"></span><span id="legend-current-2026-wards">Current wards 2026</span></label>
+    <label id="row-labels"><input type="checkbox" id="toggle-labels" checked> <span class="swatch-labels" aria-hidden="true">A</span><span id="legend-labels">Labels</span></label>
+    <label id="row-basemap"><input type="checkbox" id="toggle-basemap" checked> <span class="swatch swatch-basemap"></span><span id="legend-basemap">Basemap</span></label>
   </div>
   <div id="debug" hidden></div>
   <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
