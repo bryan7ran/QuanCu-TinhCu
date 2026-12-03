@@ -1,6 +1,6 @@
 // QuanCu-TinhCu simple viewer.
 // Config points for later moves (custom domain / data on another server):
-const APP_VERSION = "0.4.0"; // bump on every push; shown in debug overlay
+const APP_VERSION = "0.5.0"; // bump on every push; shown in debug overlay
 const DATA_BASE_URL = "data/pmtiles/"; // relative; can become an absolute tile/API URL later
 // Esri World Light Gray Canvas (no API key; CARTO basemaps now require one).
 // Note Esri tile order is {z}/{y}/{x}.
@@ -59,7 +59,8 @@ const map = new maplibregl.Map({
       provinces: { type: "vector", url: pmtilesUrl("provinces.pmtiles"), maxzoom: 8 },
       districts: { type: "vector", url: pmtilesUrl("districts.pmtiles"), maxzoom: 10 },
       capitalWards: { type: "vector", url: pmtilesUrl("capital-wards.pmtiles"), maxzoom: 12 },
-      selected: { type: "geojson", data: { type: "FeatureCollection", features: [] } },
+      selectedFill: { type: "geojson", data: { type: "FeatureCollection", features: [] } },
+      selectedLine: { type: "geojson", data: { type: "FeatureCollection", features: [] } },
     },
     layers: [
       { id: "basemap", type: "raster", source: "basemap" },
@@ -95,15 +96,15 @@ const map = new maplibregl.Map({
         paint: { "line-color": "#2c7355", "line-width": ["interpolate", ["linear"], ["zoom"], 10, 0.6, 15, 1.6] },
       },
       {
-        id: "selected-fill", type: "fill", source: "selected",
-        paint: { "fill-color": "#ffd54d", "fill-opacity": 0.28 },
+        id: "selected-fill", type: "fill", source: "selectedFill",
+        paint: { "fill-color": "#ffe9a8", "fill-opacity": 0.92 },
       },
       {
-        id: "selected-glow", type: "line", source: "selected",
+        id: "selected-glow", type: "line", source: "selectedLine",
         paint: { "line-color": "#ffb300", "line-width": 9, "line-blur": 6, "line-opacity": 0.85 },
       },
       {
-        id: "selected-line", type: "line", source: "selected",
+        id: "selected-line", type: "line", source: "selectedLine",
         paint: { "line-color": "#e65100", "line-width": 2.5 },
       },
       {
@@ -160,6 +161,28 @@ for (const id of ["provinces", "districts", "wards", "labels", "basemap"]) {
 map.on("load", applyLegend);
 
 const IDENTIFY_LAYERS = ["wards-fill", "districts-fill", "provinces-fill"];
+// Fill layer -> vector source + source layers, for rebuilding a whole
+// selected feature from its tile fragments.
+const IDENTIFY_SOURCES = {
+  "wards-fill": ["capitalWards", "capital_wards", "capital_wards_lines"],
+  "districts-fill": ["districts", "districts", "districts_lines"],
+  "provinces-fill": ["provinces", "provinces", "provinces_lines"],
+};
+function collectFragments(source, sourceLayer, id) {
+  const seen = new Set();
+  const features = [];
+  for (const f of map.querySourceFeatures(source, {
+    sourceLayer,
+    filter: ["==", ["get", "id"], id],
+  })) {
+    const key = JSON.stringify(f.geometry);
+    if (!seen.has(key)) {
+      seen.add(key);
+      features.push({ type: "Feature", geometry: f.geometry, properties: {} });
+    }
+  }
+  return { type: "FeatureCollection", features };
+}
 
 // Validity end dates by level/vintage. Start dates are not in the GADM
 // vintage yet, so the card shows "— to <end>" until per-feature
@@ -177,13 +200,20 @@ map.on("click", (event) => {
   const result = document.getElementById("result");
   if (!features.length) {
     result.hidden = true;
-    map.getSource("selected").setData({ type: "FeatureCollection", features: [] });
+    map.getSource("selectedFill").setData({ type: "FeatureCollection", features: [] });
+    map.getSource("selectedLine").setData({ type: "FeatureCollection", features: [] });
     return;
   }
-  map.getSource("selected").setData({
-    type: "FeatureCollection",
-    features: [{ type: "Feature", geometry: features[0].geometry, properties: {} }],
-  });
+  // Highlight every loaded tile fragment of the feature, not just the
+  // tapped one; outline from the boundary-line layer so no straight
+  // tile-edge segment is drawn through the polygon.
+  const [source, fillLayer, lineLayer] = IDENTIFY_SOURCES[features[0].layer.id];
+  map.getSource("selectedFill").setData(
+    collectFragments(source, fillLayer, features[0].properties.id)
+  );
+  map.getSource("selectedLine").setData(
+    collectFragments(source, lineLayer, features[0].properties.id)
+  );
   const props = features[0].properties;
   const levelKey =
     props.level === 3 ? "level.ward" : props.level === 2 ? "level.district" : "level.province";
