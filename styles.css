@@ -90,6 +90,8 @@ html, body {
   padding: 10px 12px;
   color: #1a1a1a;
   font-size: 13px;
+  max-height: 45vh;
+  overflow-y: auto;
 }
 
 #legend-title {
@@ -120,5 +122,11 @@ html, body {
 .swatch-basemap { border-color: #999; background: #e8e8e8; }
 
 #debug {
-  bottom: 190px;
+  bottom: 292px;
 }
+
+.swatch-current-2025 { border-color: #6a1b9a; background: rgba(142, 36, 170, 0.22); }
+.swatch-current-2025-wards { border-color: #8e24aa; background: rgba(186, 104, 200, 0.22); }
+.swatch-current-2026 { border-color: #ad1457; background: rgba(216, 27, 96, 0.20); }
+.swatch-current-2026-wards { border-color: #d81b60; background: rgba(240, 98, 146, 0.20); }
+#result-history { font-size: 12px; color: #444; margin-top: 6px; white-space: pre-line; }

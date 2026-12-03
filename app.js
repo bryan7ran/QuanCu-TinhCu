@@ -1,6 +1,6 @@
 // QuanCu-TinhCu simple viewer.
 // Config points for later moves (custom domain / data on another server):
-const APP_VERSION = "0.5.0"; // bump on every push; shown in debug overlay
+const APP_VERSION = "0.6.0"; // bump on every push; shown in debug overlay
 const DATA_BASE_URL = "data/pmtiles/"; // relative; can become an absolute tile/API URL later
 // Esri World Light Gray Canvas (no API key; CARTO basemaps now require one).
 // Note Esri tile order is {z}/{y}/{x}.
@@ -27,11 +27,85 @@ async function loadStrings() {
   set("legend-wards", "legend.wards");
   set("legend-labels", "legend.labels");
   set("legend-basemap", "legend.basemap");
+  set("legend-current-2025-provinces", "legend.current2025Provinces");
+  set("legend-current-2025-wards", "legend.current2025Wards");
+  set("legend-current-2026-provinces", "legend.current2026Provinces");
+  set("legend-current-2026-wards", "legend.current2026Wards");
   if (strings["app.title"]) document.title = strings["app.title"];
 }
 
 function pmtilesUrl(file) {
   return "pmtiles://" + new URL(DATA_BASE_URL + file, window.location.href).href;
+}
+
+
+// Dated vintage registry for current-boundary layers. A future date
+// picker/slider selects the vintage whose [valid_from, valid_to] covers
+// the chosen date (valid_to null = open-ended) and toggles its groups;
+// intermediate vintages (2026-04-30 Dong Nai, 2026-09-01 Quang Ninh)
+// slot in as extra entries without restructuring.
+const VINTAGE_REGISTRY = [
+  {
+    id: "2025", valid_from: "2025-07-01", valid_to: "2026-04-29",
+    colors: { provinces: "#6a1b9a", wards: "#8e24aa" },
+  },
+  {
+    id: "2026", valid_from: "2026-09-20", valid_to: null,
+    colors: { provinces: "#ad1457", wards: "#d81b60" },
+  },
+];
+function vintageSourceId(vintage, kind) {
+  return "current" + kind[0].toUpperCase() + kind.slice(1) + vintage.id;
+}
+function vintageLayerId(vintage, kind, part) {
+  return "current-" + vintage.id + "-" + kind + "-" + part;
+}
+const currentSources = {};
+const currentLayers = [];
+const currentLabelLayers = [];
+for (const vintage of VINTAGE_REGISTRY) {
+  for (const kind of ["provinces", "wards"]) {
+    const source = vintageSourceId(vintage, kind);
+    currentSources[source] = {
+      type: "vector",
+      url: pmtilesUrl("current-" + kind + "-" + vintage.id + ".pmtiles"),
+      maxzoom: kind === "provinces" ? 8 : 10,
+    };
+    const minzoom = kind === "provinces" ? 4 : 8;
+    currentLayers.push(
+      {
+        id: vintageLayerId(vintage, kind, "fill"), type: "fill", source,
+        "source-layer": kind, minzoom,
+        layout: { visibility: "none" },
+        paint: { "fill-color": vintage.colors[kind], "fill-opacity": 0.10 },
+      },
+      {
+        id: vintageLayerId(vintage, kind, "line"), type: "line", source,
+        "source-layer": kind + "_lines", minzoom,
+        layout: { visibility: "none" },
+        paint: {
+          "line-color": vintage.colors[kind],
+          "line-width": ["interpolate", ["linear"], ["zoom"], 4, 1.0, 12, 1.8],
+          ...(vintage.id === "2025" ? { "line-dasharray": [4, 2] } : {}),
+        },
+      }
+    );
+    currentLabelLayers.push({
+      id: vintageLayerId(vintage, kind, "label"), type: "symbol", source,
+      "source-layer": kind + "_labels",
+      minzoom: kind === "provinces" ? 5 : 11,
+      ...(kind === "provinces" ? { maxzoom: 10 } : {}),
+      layout: {
+        visibility: "none",
+        "text-field": ["get", "name"], "text-font": ["Noto Sans Regular"],
+        "text-size": kind === "provinces" ? 11 : 10,
+      },
+      paint: {
+        "text-color": vintage.colors[kind],
+        "text-halo-color": "#ffffff", "text-halo-width": 1.2,
+      },
+    });
+  }
 }
 
 const protocol = new pmtiles.Protocol();
@@ -59,6 +133,7 @@ const map = new maplibregl.Map({
       provinces: { type: "vector", url: pmtilesUrl("provinces.pmtiles"), maxzoom: 8 },
       districts: { type: "vector", url: pmtilesUrl("districts.pmtiles"), maxzoom: 10 },
       capitalWards: { type: "vector", url: pmtilesUrl("capital-wards.pmtiles"), maxzoom: 12 },
+      ...currentSources,
       selectedFill: { type: "geojson", data: { type: "FeatureCollection", features: [] } },
       selectedLine: { type: "geojson", data: { type: "FeatureCollection", features: [] } },
     },
@@ -95,6 +170,7 @@ const map = new maplibregl.Map({
         id: "wards-line", type: "line", source: "capitalWards", "source-layer": "capital_wards_lines", minzoom: 10,
         paint: { "line-color": "#2c7355", "line-width": ["interpolate", ["linear"], ["zoom"], 10, 0.6, 15, 1.6] },
       },
+      ...currentLayers,
       {
         id: "selected-fill", type: "fill", source: "selectedFill",
         paint: { "fill-color": "#ffe9a8", "fill-opacity": 0.92 },
@@ -123,6 +199,7 @@ const map = new maplibregl.Map({
         layout: { "text-field": ["get", "name"], "text-font": ["Noto Sans Regular"], "text-size": 10 },
         paint: { "text-color": "#1e4d38", "text-halo-color": "#ffffff", "text-halo-width": 1.2 },
       },
+      ...currentLabelLayers,
     ],
   },
 });
@@ -131,7 +208,7 @@ map.addControl(new maplibregl.NavigationControl(), "top-right");
 map.addControl(
   new maplibregl.AttributionControl({
     compact: true,
-    customAttribution: "Boundary data: GADM 4.1",
+    customAttribution: "Old boundaries: GADM 4.1 · Current: thanglequoc (MIT) / sapnhap.bando.com.vn",
   }),
   "bottom-right"
 );
@@ -143,6 +220,15 @@ const LAYER_GROUPS = {
   wards: ["wards-fill", "wards-line", "wards-label"],
   basemap: ["basemap"],
 };
+for (const vintage of VINTAGE_REGISTRY) {
+  for (const kind of ["provinces", "wards"]) {
+    LAYER_GROUPS["current-" + vintage.id + "-" + kind] = [
+      vintageLayerId(vintage, kind, "fill"),
+      vintageLayerId(vintage, kind, "line"),
+      vintageLayerId(vintage, kind, "label"),
+    ];
+  }
+}
 function applyLegend() {
   const labelsOn = document.getElementById("toggle-labels").checked;
   for (const [group, layerIds] of Object.entries(LAYER_GROUPS)) {
@@ -155,12 +241,29 @@ function applyLegend() {
     }
   }
 }
-for (const id of ["provinces", "districts", "wards", "labels", "basemap"]) {
+for (const id of [...Object.keys(LAYER_GROUPS), "labels"]) {
   document.getElementById("toggle-" + id).addEventListener("change", applyLegend);
 }
 map.on("load", applyLegend);
 
-const IDENTIFY_LAYERS = ["wards-fill", "districts-fill", "provinces-fill"];
+// Priority order for the primary identification (topmost first).
+const IDENTIFY_LAYERS = [
+  ...[...VINTAGE_REGISTRY].reverse().flatMap((v) => [
+    vintageLayerId(v, "wards", "fill"),
+    vintageLayerId(v, "provinces", "fill"),
+  ]),
+  "wards-fill", "districts-fill", "provinces-fill",
+];
+// Chronological order for the point-history list.
+const HISTORY_LAYERS = [
+  ["provinces-fill", "Old province"],
+  ["districts-fill", "Old district"],
+  ["wards-fill", "Old capital ward"],
+  ...VINTAGE_REGISTRY.flatMap((v) => [
+    [vintageLayerId(v, "provinces", "fill"), "Province " + v.id],
+    [vintageLayerId(v, "wards", "fill"), "Ward " + v.id],
+  ]),
+];
 // Fill layer -> vector source + source layers, for rebuilding a whole
 // selected feature from its tile fragments.
 const IDENTIFY_SOURCES = {
@@ -168,6 +271,13 @@ const IDENTIFY_SOURCES = {
   "districts-fill": ["districts", "districts", "districts_lines"],
   "provinces-fill": ["provinces", "provinces", "provinces_lines"],
 };
+for (const vintage of VINTAGE_REGISTRY) {
+  for (const kind of ["provinces", "wards"]) {
+    IDENTIFY_SOURCES[vintageLayerId(vintage, kind, "fill")] = [
+      vintageSourceId(vintage, kind), kind, kind + "_lines",
+    ];
+  }
+}
 function collectFragments(source, sourceLayer, id) {
   const seen = new Set();
   const features = [];
@@ -188,6 +298,10 @@ function collectFragments(source, sourceLayer, id) {
 // vintage yet, so the card shows "— to <end>" until per-feature
 // valid-from data exists (future amalgamation slider work).
 function validityText(props) {
+  if (props.valid_from) {
+    return (strings["label.validity"] || "Valid") + ": " + props.valid_from +
+      " to " + (props.valid_to || "present");
+  }
   const hcmcDistrict =
     props.level === 2 && (props.province === "Hồ Chí Minh" || props.name === "Hồ Chí Minh");
   const key = hcmcDistrict ? "validity.to2020" : "validity.to2025";
@@ -196,7 +310,10 @@ function validityText(props) {
 }
 
 map.on("click", (event) => {
-  const features = map.queryRenderedFeatures(event.point, { layers: IDENTIFY_LAYERS });
+  const rendered = map.queryRenderedFeatures(event.point, { layers: IDENTIFY_LAYERS });
+  const byLayer = {};
+  for (const f of rendered) if (!byLayer[f.layer.id]) byLayer[f.layer.id] = f;
+  const features = IDENTIFY_LAYERS.map((id) => byLayer[id]).filter(Boolean);
   const result = document.getElementById("result");
   if (!features.length) {
     result.hidden = true;
@@ -223,6 +340,18 @@ map.on("click", (event) => {
   document.getElementById("result-name").textContent = props.name;
   document.getElementById("result-detail").textContent = parts.join(" · ");
   document.getElementById("result-validity").textContent = validityText(props);
+  // Point history across the layers currently rendered at this point
+  // (hidden vintages are not queried; a date picker will drive that).
+  const history = HISTORY_LAYERS
+    .filter(([id]) => byLayer[id])
+    .map(([id, label]) => {
+      const p = byLayer[id].properties;
+      return label + ": " + p.name + (p.province && p.level === 3 ? ", " + p.province : "");
+    });
+  document.getElementById("result-history").textContent =
+    history.length > 1
+      ? (strings["label.history"] || "Jurisdictions at this point") + "\n" + history.join("\n")
+      : "";
   result.hidden = false;
 });
 
