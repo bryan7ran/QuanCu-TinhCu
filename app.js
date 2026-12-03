@@ -106,18 +106,18 @@ const map = new maplibregl.Map({
         paint: { "line-color": "#e65100", "line-width": 2.5 },
       },
       {
-        id: "provinces-label", type: "symbol", source: "provinces", "source-layer": "provinces",
+        id: "provinces-label", type: "symbol", source: "provinces", "source-layer": "provinces_labels",
         minzoom: 5, maxzoom: 10,
         layout: { "text-field": ["get", "name"], "text-font": ["Noto Sans Regular"], "text-size": 11 },
         paint: { "text-color": "#14405e", "text-halo-color": "#ffffff", "text-halo-width": 1.2 },
       },
       {
-        id: "districts-label", type: "symbol", source: "districts", "source-layer": "districts", minzoom: 9,
+        id: "districts-label", type: "symbol", source: "districts", "source-layer": "districts_labels", minzoom: 9,
         layout: { "text-field": ["get", "name"], "text-font": ["Noto Sans Regular"], "text-size": 11 },
         paint: { "text-color": "#7a3c10", "text-halo-color": "#ffffff", "text-halo-width": 1.2 },
       },
       {
-        id: "wards-label", type: "symbol", source: "capitalWards", "source-layer": "capital_wards", minzoom: 12,
+        id: "wards-label", type: "symbol", source: "capitalWards", "source-layer": "capital_wards_labels", minzoom: 12,
         layout: { "text-field": ["get", "name"], "text-font": ["Noto Sans Regular"], "text-size": 10 },
         paint: { "text-color": "#1e4d38", "text-halo-color": "#ffffff", "text-halo-width": 1.2 },
       },

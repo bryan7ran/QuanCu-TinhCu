@@ -175,23 +175,42 @@ def ward_features(rows):
     ]
 
 
+def label_features(features):
+    """One label point per feature, inside its largest polygon part.
+
+    Labelling the clipped polygon fragments instead duplicates names at
+    every tile boundary a polygon crosses.
+    """
+    out = []
+    for feat in features:
+        geom = feat["geometry"]
+        if geom.geom_type == "MultiPolygon":
+            geom = max(geom.geoms, key=lambda g: g.area)
+        out.append({
+            "geometry": geom.representative_point(),
+            "properties": feat["properties"],
+        })
+    return out
+
+
 def tile_features(features, tree, tile):
     bounds = mercantile.bounds(tile)
-    pad_x = (bounds.east - bounds.west) * 0.05
-    pad_y = (bounds.north - bounds.south) * 0.05
+    pad_x = (bounds.east - bounds.west) * (64 / 4096)
+    pad_y = (bounds.north - bounds.south) * (64 / 4096)
     clip_box = box(
         bounds.west - pad_x, bounds.south - pad_y,
         bounds.east + pad_x, bounds.north + pad_y,
     )
-    # Simplify to roughly half a screen pixel at this zoom.
-    tolerance = (bounds.east - bounds.west) / 512
     out = []
     for idx in tree.query(clip_box, predicate="intersects"):
         feat = features[idx]
-        geom = feat["geometry"].intersection(clip_box)
-        if geom.is_empty:
+        if feat["geometry"].geom_type == "Point":
+            # Label points go in exactly one tile: the unpadded one.
+            pt = feat["geometry"]
+            if bounds.west <= pt.x < bounds.east and bounds.south <= pt.y < bounds.north:
+                out.append({"geometry": pt, "properties": feat["properties"]})
             continue
-        geom = geom.simplify(tolerance, preserve_topology=True)
+        geom = feat["geometry"].intersection(clip_box)
         if geom.is_empty:
             continue
         if geom.geom_type == "GeometryCollection":
@@ -221,12 +240,31 @@ def write_pmtiles(filename, layers, min_zoom, max_zoom, description):
 
     tiles = {}
     for zoom in range(min_zoom, max_zoom + 1):
+        # Simplify whole features once per zoom (half a screen pixel), before
+        # clipping, so neighbouring tile fragments share identical geometry
+        # instead of seaming where each fragment simplified differently.
+        tolerance = (360 / 2**zoom) / 512
+        zoom_prepared = []
+        for name, features, _tree in prepared:
+            simplified = [
+                {
+                    "geometry": f["geometry"]
+                    if f["geometry"].geom_type == "Point"
+                    else f["geometry"].simplify(tolerance, preserve_topology=True),
+                    "properties": f["properties"],
+                }
+                for f in features
+            ]
+            simplified = [f for f in simplified if not f["geometry"].is_empty]
+            zoom_prepared.append(
+                (name, simplified, STRtree([f["geometry"] for f in simplified]))
+            )
         for tile in mercantile.tiles(
             all_bounds[0], all_bounds[1], all_bounds[2], all_bounds[3], [zoom]
         ):
             encoded_layers = []
             quantize_bounds = None
-            for name, features, tree in prepared:
+            for name, features, tree in zoom_prepared:
                 feats, quantize_bounds = tile_features(features, tree, tile)
                 if feats:
                     encoded_layers.append({"name": name, "features": feats})
@@ -306,19 +344,22 @@ def main():
 
     write_pmtiles(
         "provinces.pmtiles",
-        [("provinces", province_features(level1))],
+        [("provinces", province_features(level1)),
+         ("provinces_labels", label_features(province_features(level1)))],
         4, 10,
         "Old province-level boundaries (63 units, pre-2025)",
     )
     write_pmtiles(
         "districts.pmtiles",
-        [("districts", district_features(level2)), ("capitals", capitals)],
+        [("districts", district_features(level2)), ("capitals", capitals),
+         ("districts_labels", label_features(district_features(level2)))],
         7, 12,
         "Districts in the 5 centrally governed cities; provincial capital outlines",
     )
     write_pmtiles(
         "capital-wards.pmtiles",
-        [("capital_wards", ward_features(level3))],
+        [("capital_wards", ward_features(level3)),
+         ("capital_wards_labels", label_features(ward_features(level3)))],
         10, 14,
         "Wards/communes inside provincial capitals",
     )
