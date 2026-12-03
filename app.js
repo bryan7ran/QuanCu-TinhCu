@@ -1,6 +1,6 @@
 // QuanCu-TinhCu simple viewer.
 // Config points for later moves (custom domain / data on another server):
-const APP_VERSION = "0.2.0"; // bump on every push; shown in debug overlay
+const APP_VERSION = "0.3.0"; // bump on every push; shown in debug overlay
 const DATA_BASE_URL = "data/pmtiles/"; // relative; can become an absolute tile/API URL later
 // Esri World Light Gray Canvas (no API key; CARTO basemaps now require one).
 // Note Esri tile order is {z}/{y}/{x}.
@@ -56,9 +56,9 @@ const map = new maplibregl.Map({
         maxzoom: 16,
         attribution: "Esri, HERE, Garmin, © OpenStreetMap contributors",
       },
-      provinces: { type: "vector", url: pmtilesUrl("provinces.pmtiles"), maxzoom: 10 },
-      districts: { type: "vector", url: pmtilesUrl("districts.pmtiles"), maxzoom: 12 },
-      capitalWards: { type: "vector", url: pmtilesUrl("capital-wards.pmtiles"), maxzoom: 14 },
+      provinces: { type: "vector", url: pmtilesUrl("provinces.pmtiles"), maxzoom: 8 },
+      districts: { type: "vector", url: pmtilesUrl("districts.pmtiles"), maxzoom: 10 },
+      capitalWards: { type: "vector", url: pmtilesUrl("capital-wards.pmtiles"), maxzoom: 12 },
       selected: { type: "geojson", data: { type: "FeatureCollection", features: [] } },
     },
     layers: [

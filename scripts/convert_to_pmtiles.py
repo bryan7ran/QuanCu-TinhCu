@@ -2,10 +2,15 @@
 """Convert the GADM Vietnam shapefiles in this repo to PMTiles vector tiles.
 
 Outputs (data/pmtiles/):
-  provinces.pmtiles      level 1, all 63 old provinces/cities, z4-10
+  provinces.pmtiles      level 1, all 63 old provinces/cities, z4-8
   districts.pmtiles      level 2 districts in the 5 centrally governed cities,
-                         plus provincial-capital outlines, z7-12
-  capital-wards.pmtiles  level 3 wards/communes inside provincial capitals, z10-14
+                         plus provincial-capital outlines, z7-10
+  capital-wards.pmtiles  level 3 wards/communes inside provincial capitals, z10-12
+
+Tiles stop 2 zooms early and MapLibre overzooms them, so the tile grid
+stays coarse (fewer visible cuts when zoomed in) while geometry is
+simplified at zoom+2 detail and encoded at 16384 extent to keep
+coordinate precision. Per-tile payload is heavier; total size is smaller.
 
 Boundary vintage is GADM 4.1 as supplied, including pre-2021 HCMC districts
 (Quan 2, Quan 9, Thu Duc separate). Feature IDs and attributes are preserved
@@ -243,7 +248,7 @@ def write_pmtiles(filename, layers, min_zoom, max_zoom, description):
         # Simplify whole features once per zoom (half a screen pixel), before
         # clipping, so neighbouring tile fragments share identical geometry
         # instead of seaming where each fragment simplified differently.
-        tolerance = (360 / 2**zoom) / 512
+        tolerance = (360 / 2**(zoom + 2)) / 512
         zoom_prepared = []
         for name, features, _tree in prepared:
             simplified = [
@@ -274,7 +279,7 @@ def write_pmtiles(filename, layers, min_zoom, max_zoom, description):
                 encoded_layers,
                 default_options={
                     "quantize_bounds": quantize_bounds,
-                    "extents": 4096,
+                    "extents": 16384,
                     "check_winding_order": True,
                 },
             )
@@ -346,21 +351,21 @@ def main():
         "provinces.pmtiles",
         [("provinces", province_features(level1)),
          ("provinces_labels", label_features(province_features(level1)))],
-        4, 10,
+        4, 8,
         "Old province-level boundaries (63 units, pre-2025)",
     )
     write_pmtiles(
         "districts.pmtiles",
         [("districts", district_features(level2)), ("capitals", capitals),
          ("districts_labels", label_features(district_features(level2)))],
-        7, 12,
+        7, 10,
         "Districts in the 5 centrally governed cities; provincial capital outlines",
     )
     write_pmtiles(
         "capital-wards.pmtiles",
         [("capital_wards", ward_features(level3)),
          ("capital_wards_labels", label_features(ward_features(level3)))],
-        10, 14,
+        10, 12,
         "Wards/communes inside provincial capitals",
     )
 
