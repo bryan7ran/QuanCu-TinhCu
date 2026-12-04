@@ -1,6 +1,6 @@
 // QuanCu-TinhCu simple viewer.
 // Config points for later moves (custom domain / data on another server):
-const APP_VERSION = "0.7.0"; // bump on every push; shown in debug overlay
+const APP_VERSION = "0.8.0"; // bump on every push; shown in debug overlay
 const DATA_BASE_URL = "data/pmtiles/"; // relative; can become an absolute tile/API URL later
 // Esri World Light Gray Canvas (no API key; CARTO basemaps now require one).
 // Note Esri tile order is {z}/{y}/{x}.
@@ -31,6 +31,9 @@ async function loadStrings() {
   set("legend-current-2025-wards", "legend.current2025Wards");
   set("legend-current-2026-provinces", "legend.current2026Provinces");
   set("legend-current-2026-wards", "legend.current2026Wards");
+  for (const y of [1979,1990,1991,1992,1997,2004,2008]) {
+    set("legend-historical-" + y + "-provinces", "legend.historical" + y + "Provinces");
+  }
   set("mode-provincial", "mode.provincial");
   set("mode-subprovincial", "mode.subprovincial");
   if (strings["app.title"]) document.title = strings["app.title"];
@@ -47,30 +50,55 @@ function pmtilesUrl(file) {
 // intermediate vintages (2026-04-30 Dong Nai, 2026-09-01 Quang Ninh)
 // slot in as extra entries without restructuring.
 const VINTAGE_REGISTRY = [
+  // Historical province snapshots (epix gadmVN, derived from GADM 3.6).
+  { id: "1979", era: "historical", kinds: ["provinces"], valid_from: "1979", valid_to: "1989",
+    colors: { provinces: "#795548" }, dash: [6, 3] },
+  { id: "1990", era: "historical", kinds: ["provinces"], valid_from: "1990", valid_to: "1990",
+    colors: { provinces: "#00838f" }, dash: [2, 2] },
+  { id: "1991", era: "historical", kinds: ["provinces"], valid_from: "1991", valid_to: "1991",
+    colors: { provinces: "#558b2f" }, dash: [8, 3, 2, 3] },
+  { id: "1992", era: "historical", kinds: ["provinces"], valid_from: "1992", valid_to: "1996",
+    colors: { provinces: "#ef6c00" }, dash: [4, 2] },
+  { id: "1997", era: "historical", kinds: ["provinces"], valid_from: "1997", valid_to: "2003",
+    colors: { provinces: "#283593" }, dash: [10, 4] },
+  { id: "2004", era: "historical", kinds: ["provinces"], valid_from: "2004", valid_to: "2007",
+    colors: { provinces: "#c62828" }, dash: [3, 3] },
+  { id: "2008", era: "historical", kinds: ["provinces"], valid_from: "2008", valid_to: "2020",
+    colors: { provinces: "#00695c" }, dash: [12, 4, 3, 4] },
   {
-    id: "2025", valid_from: "2025-07-01", valid_to: "2026-04-29",
-    colors: { provinces: "#6a1b9a", wards: "#8e24aa" },
+    id: "2025", era: "current", kinds: ["provinces", "wards"],
+    valid_from: "2025-07-01", valid_to: "2026-04-29",
+    colors: { provinces: "#6a1b9a", wards: "#8e24aa" }, dash: [4, 2],
   },
   {
-    id: "2026", valid_from: "2026-09-20", valid_to: null,
+    id: "2026", era: "current", kinds: ["provinces", "wards"],
+    valid_from: "2026-09-20", valid_to: null,
     colors: { provinces: "#ad1457", wards: "#d81b60" },
   },
 ];
 function vintageSourceId(vintage, kind) {
-  return "current" + kind[0].toUpperCase() + kind.slice(1) + vintage.id;
+  return vintage.era + kind[0].toUpperCase() + kind.slice(1) + vintage.id;
 }
 function vintageLayerId(vintage, kind, part) {
-  return "current-" + vintage.id + "-" + kind + "-" + part;
+  return vintage.era + "-" + vintage.id + "-" + kind + "-" + part;
+}
+function vintageGroupId(vintage, kind) {
+  return vintage.era + "-" + vintage.id + "-" + kind;
+}
+function vintageFile(vintage, kind) {
+  return vintage.era === "historical"
+    ? kind + "-" + vintage.id + ".pmtiles"
+    : "current-" + kind + "-" + vintage.id + ".pmtiles";
 }
 const currentSources = {};
 const currentLayers = [];
 const currentLabelLayers = [];
 for (const vintage of VINTAGE_REGISTRY) {
-  for (const kind of ["provinces", "wards"]) {
+  for (const kind of vintage.kinds) {
     const source = vintageSourceId(vintage, kind);
     currentSources[source] = {
       type: "vector",
-      url: pmtilesUrl("current-" + kind + "-" + vintage.id + ".pmtiles"),
+      url: pmtilesUrl(vintageFile(vintage, kind)),
       maxzoom: kind === "provinces" ? 8 : 10,
     };
     const minzoom = kind === "provinces" ? 4 : 8;
@@ -88,7 +116,7 @@ for (const vintage of VINTAGE_REGISTRY) {
         paint: {
           "line-color": vintage.colors[kind],
           "line-width": ["interpolate", ["linear"], ["zoom"], 4, 1.0, 12, 1.8],
-          ...(vintage.id === "2025" ? { "line-dasharray": [4, 2] } : {}),
+          ...(vintage.dash ? { "line-dasharray": vintage.dash } : {}),
         },
       }
     );
@@ -251,7 +279,7 @@ map.addControl(new maplibregl.NavigationControl(), "top-right");
 map.addControl(
   new maplibregl.AttributionControl({
     compact: true,
-    customAttribution: "Old boundaries: GADM 4.1; disputed islands thanglequoc (MIT) / sapnhap.bando.com.vn · Current: thanglequoc (MIT) / sapnhap.bando.com.vn",
+    customAttribution: "Old boundaries: GADM 4.1; disputed islands thanglequoc (MIT) / sapnhap.bando.com.vn · Historical 1979-2008: epix-project/gadmVN (MIT), derived from GADM 3.6 · Current: thanglequoc (MIT) / sapnhap.bando.com.vn",
   }),
   "bottom-right"
 );
@@ -266,8 +294,8 @@ const LAYER_GROUPS = {
   basemap: ["basemap"],
 };
 for (const vintage of VINTAGE_REGISTRY) {
-  for (const kind of ["provinces", "wards"]) {
-    LAYER_GROUPS["current-" + vintage.id + "-" + kind] = [
+  for (const kind of vintage.kinds) {
+    LAYER_GROUPS[vintageGroupId(vintage, kind)] = [
       vintageLayerId(vintage, kind, "fill"),
       vintageLayerId(vintage, kind, "line"),
       vintageLayerId(vintage, kind, "label"),
@@ -280,8 +308,10 @@ for (const vintage of VINTAGE_REGISTRY) {
 // outgoing mode's toggles; each mode's toggle state is remembered and
 // restored when you switch back.
 const MODE_GROUPS = {
-  provincial: ["provinces", ...VINTAGE_REGISTRY.map((v) => "current-" + v.id + "-provinces")],
-  subprovincial: ["districts", "wards", ...VINTAGE_REGISTRY.map((v) => "current-" + v.id + "-wards")],
+  provincial: ["provinces", ...VINTAGE_REGISTRY.map((v) => vintageGroupId(v, "provinces"))],
+  subprovincial: ["districts", "wards",
+    ...VINTAGE_REGISTRY.filter((v) => v.kinds.includes("wards"))
+      .map((v) => vintageGroupId(v, "wards"))],
 };
 const SHARED_GROUPS = ["labels", "basemap"];
 let activeMode = "provincial";
@@ -314,6 +344,10 @@ function applyLegend() {
       document.getElementById("row-" + group).hidden = mode !== activeMode;
     }
   }
+  // Keep debug readout above the (now taller) legend.
+  const legendEl = document.getElementById("legend");
+  document.getElementById("debug").style.bottom =
+    (legendEl.offsetHeight + 20) + "px";
   for (const mode of Object.keys(MODE_GROUPS)) {
     const btn = document.getElementById("mode-" + mode);
     btn.classList.toggle("active", mode === activeMode);
@@ -353,20 +387,24 @@ map.on("load", applyLegend);
 
 // Priority order for the primary identification (topmost first).
 const IDENTIFY_LAYERS = [
-  ...[...VINTAGE_REGISTRY].reverse().flatMap((v) => [
+  ...VINTAGE_REGISTRY.filter((v) => v.era === "current").reverse().flatMap((v) => [
     vintageLayerId(v, "wards", "fill"),
     vintageLayerId(v, "provinces", "fill"),
   ]),
   "wards-fill", "districts-fill", "provinces-disputed-fill",
   "provinces-disputed-marker", "provinces-fill",
+  ...VINTAGE_REGISTRY.filter((v) => v.era === "historical").reverse()
+    .map((v) => vintageLayerId(v, "provinces", "fill")),
 ];
 // Chronological order for the point-history list.
 const HISTORY_LAYERS = [
+  ...VINTAGE_REGISTRY.filter((v) => v.era === "historical")
+    .map((v) => [vintageLayerId(v, "provinces", "fill"), "Province " + v.id]),
   ["provinces-fill", "Old province"],
   ["provinces-disputed-fill", "Old island district (disputed)"],
   ["districts-fill", "Old district"],
   ["wards-fill", "Old capital ward"],
-  ...VINTAGE_REGISTRY.flatMap((v) => [
+  ...VINTAGE_REGISTRY.filter((v) => v.era === "current").flatMap((v) => [
     [vintageLayerId(v, "provinces", "fill"), "Province " + v.id],
     [vintageLayerId(v, "wards", "fill"), "Ward " + v.id],
   ]),
@@ -381,9 +419,9 @@ const LAYER_GROUP_OF = {
   "wards-fill": "wards",
 };
 for (const vintage of VINTAGE_REGISTRY) {
-  for (const kind of ["provinces", "wards"]) {
+  for (const kind of vintage.kinds) {
     LAYER_GROUP_OF[vintageLayerId(vintage, kind, "fill")] =
-      "current-" + vintage.id + "-" + kind;
+      vintageGroupId(vintage, kind);
   }
 }
 function activeIdentifyLayers() {
@@ -399,7 +437,7 @@ const IDENTIFY_SOURCES = {
   "provinces-disputed-marker": ["provinces", "provinces", "provinces_lines"],
 };
 for (const vintage of VINTAGE_REGISTRY) {
-  for (const kind of ["provinces", "wards"]) {
+  for (const kind of vintage.kinds) {
     IDENTIFY_SOURCES[vintageLayerId(vintage, kind, "fill")] = [
       vintageSourceId(vintage, kind), kind, kind + "_lines",
     ];

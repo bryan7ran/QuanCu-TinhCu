@@ -166,3 +166,10 @@ html, body {
   font-weight: 600;
 }
 #legend label[hidden] { display: none; }
+.swatch-historical-1979 { border-color: #795548; background: #79554833; }
+.swatch-historical-1990 { border-color: #00838f; background: #00838f33; }
+.swatch-historical-1991 { border-color: #558b2f; background: #558b2f33; }
+.swatch-historical-1992 { border-color: #ef6c00; background: #ef6c0033; }
+.swatch-historical-1997 { border-color: #283593; background: #28359333; }
+.swatch-historical-2004 { border-color: #c62828; background: #c6282833; }
+.swatch-historical-2008 { border-color: #00695c; background: #00695c33; }
