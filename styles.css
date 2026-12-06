@@ -51,10 +51,20 @@ html, body {
   margin-top: 2px;
 }
 
+#credits {
+  margin-top: 8px;
+}
+
+#credits-summary {
+  font-size: 11px;
+  color: #777;
+  cursor: pointer;
+}
+
 #vintage {
   font-size: 11px;
   color: #777;
-  margin: 10px 0 0;
+  margin: 4px 0 0;
 }
 
 #result-validity {

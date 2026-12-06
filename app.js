@@ -1,6 +1,6 @@
 // QuanCu-TinhCu simple viewer.
 // Config points for later moves (custom domain / data on another server):
-const APP_VERSION = "0.11.0"; // bump on every push; shown in debug overlay
+const APP_VERSION = "0.11.1"; // bump on every push; shown in debug overlay
 const DATA_BASE_URL = "data/pmtiles/"; // relative; can become an absolute tile/API URL later
 // Esri World Light Gray Canvas (no API key; CARTO basemaps now require one).
 // Note Esri tile order is {z}/{y}/{x}.
@@ -21,6 +21,7 @@ async function loadStrings() {
   set("title", "app.title");
   set("hint", "panel.hint");
   set("vintage", "panel.vintage");
+  set("credits-summary", "panel.credits");
   set("legend-title", "legend.title");
   set("legend-labels", "legend.labels");
   set("legend-basemap", "legend.basemap");
