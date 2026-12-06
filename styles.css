@@ -133,7 +133,19 @@ html, body {
   bottom: 292px;
 }
 
-#result-history { font-size: 12px; color: #444; margin-top: 6px; white-space: pre-line; }
+#result-history { font-size: 12px; color: #444; margin-top: 6px; }
+.role-line { margin-top: 2px; }
+.role-line-swatch {
+  display: inline-block;
+  width: 12px;
+  height: 9px;
+  margin-right: 5px;
+  border: 2px solid;
+  border-radius: 2px;
+  vertical-align: -1px;
+}
+.role-line-comparison .role-line-swatch { border-style: dashed; }
+.role-line-label { font-weight: 600; }
 
 #result-note { font-size: 12px; color: #555; margin-top: 4px; }
 #result-note:empty { display: none; }
@@ -180,7 +192,7 @@ html, body {
 .comparison-swatch {
   border-color: #cc5500;
   border-style: dashed;
-  background: transparent;
+  background: rgba(204, 85, 0, 0.10);
 }
 #slider-readout { font-size: 12px; color: #444; margin: 2px 0 4px 24px; }
 .slider-row { display: flex; align-items: center; gap: 4px; }

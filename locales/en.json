@@ -8,7 +8,7 @@
   "level.province": "Province level",
   "level.ward": "Ward / commune level",
   "panel.hint": "Tap a province, district, or ward to identify it.",
-  "panel.vintage": "Primary vintage in blue (darker = newer); comparison in burnt-orange dashed outline. Old: GADM 4.1 (pre-2025 provinces, pre-2021 HCMC districts) + disputed Hoàng Sa / Trường Sa. Historical 1979–2008: epix-project/gadmVN (MIT), from GADM 3.6. Current 2025/2026: thanglequoc (MIT) / sapnhap.bando.com.vn.",
+  "panel.vintage": "Primary vintage in blue (darker = newer); comparison in burnt-orange dashed outline with faint fill. Old: GADM 4.1 (pre-2025 provinces, pre-2021 HCMC districts) + disputed Hoàng Sa / Trường Sa. Historical 1979–2008: epix-project/gadmVN (MIT), from GADM 3.6. Current 2025/2026: thanglequoc (MIT) / sapnhap.bando.com.vn.",
   "label.validity": "Valid",
   "validity.to2025": "— to 30 Jun 2025",
   "validity.to2020": "— to 31 Dec 2020",

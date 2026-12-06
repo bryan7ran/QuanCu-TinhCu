@@ -1,6 +1,6 @@
 // QuanCu-TinhCu simple viewer.
 // Config points for later moves (custom domain / data on another server):
-const APP_VERSION = "0.9.0"; // bump on every push; shown in debug overlay
+const APP_VERSION = "0.10.0"; // bump on every push; shown in debug overlay
 const DATA_BASE_URL = "data/pmtiles/"; // relative; can become an absolute tile/API URL later
 // Esri World Light Gray Canvas (no API key; CARTO basemaps now require one).
 // Note Esri tile order is {z}/{y}/{x}.
@@ -90,8 +90,11 @@ for (const vintage of VINTAGE_REGISTRY) {
     currentSources[source] = {
       type: "vector",
       url: pmtilesUrl(vintageFile(vintage, kind)),
+      minzoom: kind === "provinces" ? 4 : 8,
       maxzoom: kind === "provinces" ? 8 : 10,
     };
+    // Tile minzooms are the floor (no underzoom rendering): provinces
+    // z4, current wards z8. Labels below appear earlier within range.
     const minzoom = kind === "provinces" ? 4 : 8;
     currentLayers.push(
       {
@@ -113,7 +116,7 @@ for (const vintage of VINTAGE_REGISTRY) {
     currentLabelLayers.push({
       id: vintageLayerId(vintage, kind, "label"), type: "symbol", source,
       "source-layer": kind + "_labels",
-      minzoom: kind === "provinces" ? 5 : 11,
+      minzoom: kind === "provinces" ? 5 : 10,
       ...(kind === "provinces" ? { maxzoom: 10 } : {}),
       layout: {
         visibility: "none",
@@ -151,8 +154,8 @@ const map = new maplibregl.Map({
         attribution: "Esri, HERE, Garmin, © OpenStreetMap contributors",
       },
       provinces: { type: "vector", url: pmtilesUrl("provinces.pmtiles"), maxzoom: 8 },
-      districts: { type: "vector", url: pmtilesUrl("districts.pmtiles"), maxzoom: 10 },
-      capitalWards: { type: "vector", url: pmtilesUrl("capital-wards.pmtiles"), maxzoom: 12 },
+      districts: { type: "vector", url: pmtilesUrl("districts.pmtiles"), minzoom: 7, maxzoom: 10 },
+      capitalWards: { type: "vector", url: pmtilesUrl("capital-wards.pmtiles"), minzoom: 10, maxzoom: 12 },
       ...currentSources,
       selectedFill: { type: "geojson", data: { type: "FeatureCollection", features: [] } },
       selectedLine: { type: "geojson", data: { type: "FeatureCollection", features: [] } },
@@ -251,12 +254,12 @@ const map = new maplibregl.Map({
         paint: { "text-color": "#14405e", "text-halo-color": "#ffffff", "text-halo-width": 1.2 },
       },
       {
-        id: "districts-label", type: "symbol", source: "districts", "source-layer": "districts_labels", minzoom: 9,
+        id: "districts-label", type: "symbol", source: "districts", "source-layer": "districts_labels", minzoom: 8,
         layout: { visibility: "none", "text-field": ["get", "name"], "text-font": ["Noto Sans Regular"], "text-size": 11 },
         paint: { "text-color": "#14405e", "text-halo-color": "#ffffff", "text-halo-width": 1.2 },
       },
       {
-        id: "wards-label", type: "symbol", source: "capitalWards", "source-layer": "capital_wards_labels", minzoom: 12,
+        id: "wards-label", type: "symbol", source: "capitalWards", "source-layer": "capital_wards_labels", minzoom: 11,
         layout: { visibility: "none", "text-field": ["get", "name"], "text-font": ["Noto Sans Regular"], "text-size": 10 },
         paint: { "text-color": "#14405e", "text-halo-color": "#ffffff", "text-halo-width": 1.2 },
       },
@@ -273,12 +276,17 @@ map.addControl(
   }),
   "bottom-right"
 );
+// Credits collapsed by default: MapLibre's compact control starts
+// expanded, so drop the show class; tapping the (i) button reveals it.
+document.querySelector(".maplibregl-ctrl-attrib")
+  ?.classList.remove("maplibregl-compact-show");
 
 // Timeline slider + comparison dropdown (decision #69). At most two
 // vintages render at once: the primary (slider, discrete stops in the
 // active mode) in a blue shade that darkens with year, and an optional
-// same-mode comparison in burnt-orange dashed outline only. Labels show
-// for the primary only. Mode switch stays the level selector
+// same-mode comparison in burnt-orange dashed outline with a faint
+// (~10% opacity) orange fill so overlaid primary subsets fade slightly.
+// Labels show for the primary only. Mode switch stays the level selector
 // (Provincial / Sub-provincial); primary/comparison state is remembered
 // per mode and restored on return. Labels/Basemap are shared toggles.
 const PRIMARY_SHADES = [
@@ -429,8 +437,10 @@ function paintStop(vintage, mode, role, labelsOn) {
   for (const id of layers.fill) {
     if (!map.getLayer(id)) continue;
     map.setPaintProperty(id, "fill-color", color);
-    // Comparison is outline-only so overlap stays readable.
-    map.setPaintProperty(id, "fill-opacity", role === "primary" ? 0.14 : 0);
+    // Comparison fill is ~90% transparent: enough tint to tell the
+    // overlay apart and fade primary subsets under it, not so much
+    // that the primary boundaries get lost.
+    map.setPaintProperty(id, "fill-opacity", role === "primary" ? 0.14 : 0.10);
     setVis(id, true);
   }
   for (const id of layers.line) {
@@ -471,12 +481,13 @@ function applyLegend() {
   let comparisonLayers = null;
   if (comparison) comparisonLayers = paintStop(comparison, activeMode, "comparison", labelsOn);
   const primaryLayers = paintStop(primary, activeMode, "primary", labelsOn);
-  // Draw order: primary fill, comparison fill, primary lines,
+  // Draw order: primary fill + lines, comparison fill (its faint tint
+  // sits over the primary so subset boundaries fade slightly),
   // comparison lines (above primary), selection, primary labels.
   const order = [
     ...primaryLayers.fill,
-    ...(comparisonLayers ? comparisonLayers.fill : []),
     ...primaryLayers.line, ...primaryLayers.aux,
+    ...(comparisonLayers ? comparisonLayers.fill : []),
     ...(comparisonLayers ? [...comparisonLayers.line, ...comparisonLayers.aux] : []),
     "selected-fill", "selected-glow", "selected-line",
     ...primaryLayers.label,
@@ -515,6 +526,12 @@ function setMode(mode) {
   clearSelection();
   renderControls();
   applyLegend();
+  // Sub-provincial layers only exist zoomed in; from a country view,
+  // ease toward HCMC at a moderate zoom (still easy to pan to Ha Noi).
+  // Never yank the view if already zoomed in somewhere else.
+  if (mode === "subprovincial" && map.getZoom() < 7) {
+    map.easeTo({ center: [106.7, 10.8], zoom: 8, duration: 1200 });
+  }
 }
 for (const mode of Object.keys(modeState)) {
   document.getElementById("mode-" + mode)
@@ -645,20 +662,38 @@ map.on("click", (event) => {
   document.getElementById("result-validity").textContent = validityText(props);
   document.getElementById("result-note").textContent =
     props.note_key ? (strings[props.note_key] || "") : "";
+  // Role lines colour-coded to match the layers: primary in its
+  // vintage's blue shade, comparison in burnt orange.
   const roleLine = (role, f, vintage) => {
     const p = f.properties;
-    return (strings["role." + role] || role) + " (" + stopLabel(vintage) + "): " +
-      p.name + (p.province && p.level === 3 ? ", " + p.province : "");
+    const color = role === "primary"
+      ? primaryShade(vintage, activeMode) : COMPARISON_COLOR;
+    const line = document.createElement("div");
+    line.className = "role-line role-line-" + role;
+    const swatch = document.createElement("span");
+    swatch.className = "role-line-swatch";
+    swatch.style.borderColor = color;
+    swatch.style.background = role === "primary"
+      ? color : "rgba(204, 85, 0, 0.10)";
+    const label = document.createElement("span");
+    label.className = "role-line-label";
+    label.style.color = color;
+    label.textContent = (strings["role." + role] || role) +
+      " (" + stopLabel(vintage) + "): ";
+    line.append(swatch, label, document.createTextNode(
+      p.name + (p.province && p.level === 3 ? ", " + p.province : "")));
+    return line;
   };
-  const lines = [];
+  const history = document.getElementById("result-history");
+  history.replaceChildren();
   if (primaryFeature) {
-    lines.push(roleLine("primary", primaryFeature, stopById(activeMode, state.primary)));
+    history.appendChild(roleLine("primary", primaryFeature,
+      stopById(activeMode, state.primary)));
   }
   if (comparisonFeature) {
-    lines.push(roleLine("comparison", comparisonFeature,
+    history.appendChild(roleLine("comparison", comparisonFeature,
       stopById(activeMode, state.comparison)));
   }
-  document.getElementById("result-history").textContent = lines.join("\n");
   result.hidden = false;
 });
 
