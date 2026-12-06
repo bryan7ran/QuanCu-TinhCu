@@ -1,6 +1,6 @@
 // QuanCu-TinhCu simple viewer.
 // Config points for later moves (custom domain / data on another server):
-const APP_VERSION = "0.10.0"; // bump on every push; shown in debug overlay
+const APP_VERSION = "0.11.0"; // bump on every push; shown in debug overlay
 const DATA_BASE_URL = "data/pmtiles/"; // relative; can become an absolute tile/API URL later
 // Esri World Light Gray Canvas (no API key; CARTO basemaps now require one).
 // Note Esri tile order is {z}/{y}/{x}.
@@ -24,6 +24,7 @@ async function loadStrings() {
   set("legend-title", "legend.title");
   set("legend-labels", "legend.labels");
   set("legend-basemap", "legend.basemap");
+  set("legend-future", "legend.futureCity");
   set("mode-provincial", "mode.provincial");
   set("mode-subprovincial", "mode.subprovincial");
   set("slider-primary-label", "slider.primary");
@@ -131,6 +132,89 @@ for (const vintage of VINTAGE_REGISTRY) {
   }
 }
 
+// Opt-in dotted "future part of city" overlay (off by default).
+// Annexation/promotion events whose constituent units exist, under an
+// exact name, in an earlier primary vintage. A constituent is only
+// dotted when it appears as its own unit in that vintage: merged
+// predecessors (e.g. Song Be for Binh Duong, Quang Nam-Da Nang,
+// Ha Son Binh for Ha Tay, Binh Tri Thien for Hue) are not marked,
+// because only part of them later joins the city. The dotted outline
+// reuses the primary vintage's boundary-line tiles, filtered by name,
+// in purple round-cap dots — distinct from the orange dashed
+// comparison and the blue/brown dashed disputed/capital lines.
+const FUTURE_CITY_COLOR = "#7b1fa2";
+const FUTURE_CITY_EVENTS = [
+  { id: "haNoi2008", mode: "provincial", noteKey: "future.haNoi2008",
+    names: ["Ha Tay", "Hà Tây"] },
+  { id: "hcmc2025", mode: "provincial", noteKey: "future.hcmc2025",
+    names: ["Binh Duong", "Bình Dương", "Ba Ria - Vung Tau", "Bà Rịa - Vũng Tàu"] },
+  { id: "daNang2025", mode: "provincial", noteKey: "future.daNang2025",
+    names: ["Quang Nam", "Quảng Nam"] },
+  { id: "hue2025", mode: "provincial", noteKey: "future.hue2025",
+    names: ["Thua Thien Hue", "Thừa Thiên Huế"] },
+  { id: "thuDuc2021", mode: "subprovincial", noteKey: "future.thuDuc2021",
+    names: ["Quận 2", "Quận 9", "Thủ Đức"] },
+];
+function futureEventFor(name, mode) {
+  return FUTURE_CITY_EVENTS.find(
+    (e) => e.mode === mode && e.names.includes(name)) || null;
+}
+function futureNamesForMode(mode) {
+  return FUTURE_CITY_EVENTS
+    .filter((e) => e.mode === mode)
+    .flatMap((e) => e.names);
+}
+// One dotted layer per source that can be a primary stop before an
+// event: the historical province snapshots, GADM provinces, and GADM
+// districts (Thu Duc). Current 2025/2026 stops postdate every event.
+const futureLayers = [];
+for (const vintage of VINTAGE_REGISTRY) {
+  if (vintage.era === "historical") {
+    futureLayers.push({
+      id: "future-" + vintage.id, type: "line",
+      source: vintageSourceId(vintage, "provinces"),
+      "source-layer": "provinces_lines", minzoom: 4,
+      layout: { visibility: "none", "line-cap": "round", "line-join": "round" },
+      paint: {
+        "line-color": FUTURE_CITY_COLOR,
+        "line-width": ["interpolate", ["linear"], ["zoom"], 4, 2.2, 12, 3.2],
+        "line-dasharray": [0.1, 1.8],
+      },
+    });
+  }
+}
+futureLayers.push(
+  {
+    id: "future-gadm-provinces", type: "line", source: "provinces",
+    "source-layer": "provinces_lines",
+    layout: { visibility: "none", "line-cap": "round", "line-join": "round" },
+    paint: {
+      "line-color": FUTURE_CITY_COLOR,
+      "line-width": ["interpolate", ["linear"], ["zoom"], 4, 2.2, 12, 3.2],
+      "line-dasharray": [0.1, 1.8],
+    },
+  },
+  {
+    id: "future-gadm-districts", type: "line", source: "districts",
+    "source-layer": "districts_lines", minzoom: 7,
+    layout: { visibility: "none", "line-cap": "round", "line-join": "round" },
+    paint: {
+      "line-color": FUTURE_CITY_COLOR,
+      "line-width": ["interpolate", ["linear"], ["zoom"], 7, 2.4, 13, 3.4],
+      "line-dasharray": [0.1, 1.8],
+    },
+  }
+);
+const FUTURE_LAYER_IDS = futureLayers.map((l) => l.id);
+function futureLayerIdFor(vintage, mode) {
+  if (mode === "subprovincial") {
+    return vintage.era === "gadm" ? "future-gadm-districts" : null;
+  }
+  if (vintage.era === "historical") return "future-" + vintage.id;
+  if (vintage.era === "gadm") return "future-gadm-provinces";
+  return null; // current stops postdate every event
+}
+
 const protocol = new pmtiles.Protocol();
 maplibregl.addProtocol("pmtiles", protocol.tile);
 
@@ -222,6 +306,7 @@ const map = new maplibregl.Map({
         paint: { "line-color": "#2c7355", "line-width": ["interpolate", ["linear"], ["zoom"], 10, 0.6, 15, 1.6] },
       },
       ...currentLayers,
+      ...futureLayers,
       {
         id: "selected-fill", type: "fill", source: "selectedFill",
         paint: { "fill-color": "#ffe9a8", "fill-opacity": 0.92 },
@@ -481,6 +566,17 @@ function applyLegend() {
   let comparisonLayers = null;
   if (comparison) comparisonLayers = paintStop(comparison, activeMode, "comparison", labelsOn);
   const primaryLayers = paintStop(primary, activeMode, "primary", labelsOn);
+  // Dotted future-city overlay: primary vintage only, opt-in.
+  for (const id of FUTURE_LAYER_IDS) {
+    if (map.getLayer(id)) map.setLayoutProperty(id, "visibility", "none");
+  }
+  const futureOn = document.getElementById("toggle-future").checked;
+  const futureLayerId = futureOn ? futureLayerIdFor(primary, activeMode) : null;
+  if (futureLayerId && map.getLayer(futureLayerId)) {
+    map.setFilter(futureLayerId,
+      ["in", ["get", "name"], ["literal", futureNamesForMode(activeMode)]]);
+    map.setLayoutProperty(futureLayerId, "visibility", "visible");
+  }
   // Draw order: primary fill + lines, comparison fill (its faint tint
   // sits over the primary so subset boundaries fade slightly),
   // comparison lines (above primary), selection, primary labels.
@@ -489,6 +585,7 @@ function applyLegend() {
     ...primaryLayers.line, ...primaryLayers.aux,
     ...(comparisonLayers ? comparisonLayers.fill : []),
     ...(comparisonLayers ? [...comparisonLayers.line, ...comparisonLayers.aux] : []),
+    ...(futureLayerId ? [futureLayerId] : []),
     "selected-fill", "selected-glow", "selected-line",
     ...primaryLayers.label,
   ];
@@ -557,6 +654,10 @@ document.getElementById("slider-comparison").addEventListener("change", (event) 
 for (const id of ["labels", "basemap"]) {
   document.getElementById("toggle-" + id).addEventListener("change", applyLegend);
 }
+document.getElementById("toggle-future").addEventListener("change", () => {
+  clearSelection(); // tap explanation depends on the toggle
+  applyLegend();
+});
 renderControls();
 window.addEventListener("resize", positionChrome);
 map.on("load", applyLegend);
@@ -564,6 +665,7 @@ window.viewerState = () => ({
   mode: activeMode,
   primary: modeState[activeMode].primary,
   comparison: modeState[activeMode].comparison,
+  futureCity: document.getElementById("toggle-future").checked,
 });
 
 // Tap-identify considers only the two rendered stops: the primary
@@ -693,6 +795,24 @@ map.on("click", (event) => {
   if (comparisonFeature) {
     history.appendChild(roleLine("comparison", comparisonFeature,
       stopById(activeMode, state.comparison)));
+  }
+  // Dotted-overlay explanation, only while the opt-in toggle is on and
+  // the tapped primary unit is a future-city constituent.
+  if (primaryFeature && document.getElementById("toggle-future").checked) {
+    const event = futureEventFor(primaryFeature.properties.name, activeMode);
+    if (event) {
+      const line = document.createElement("div");
+      line.className = "role-line role-line-future";
+      const swatch = document.createElement("span");
+      swatch.className = "role-line-swatch";
+      swatch.style.borderColor = FUTURE_CITY_COLOR;
+      const text = document.createElement("span");
+      text.style.color = FUTURE_CITY_COLOR;
+      text.textContent = (strings[event.noteKey] || "")
+        .replace("{name}", primaryFeature.properties.name);
+      line.append(swatch, text);
+      history.appendChild(line);
+    }
   }
   result.hidden = false;
 });

@@ -33,5 +33,11 @@
   "stop.gadmSubprovincialDetail": "Districts/capitals + capital wards · pre-2025 (HCMC pre-2021)",
   "stop.provincesDetail": "{count} provinces · valid {from}–{to}",
   "stop.wardsDetail": "{count} wards/communes · valid {from}–{to}",
-  "stop.present": "present"
+  "stop.present": "present",
+  "legend.futureCity": "Future part of city",
+  "future.haNoi2008": "{name} later joins Hà Nội in 2008.",
+  "future.hcmc2025": "{name} later joins Hồ Chí Minh City in 2025.",
+  "future.daNang2025": "{name} later joins Đà Nẵng in 2025.",
+  "future.hue2025": "{name} later becomes Huế, a centrally governed city, in 2025.",
+  "future.thuDuc2021": "{name} later joins Thủ Đức City in 2021."
 }

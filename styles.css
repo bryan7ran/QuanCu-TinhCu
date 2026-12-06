@@ -128,6 +128,8 @@ html, body {
   color: #333;
 }
 .swatch-basemap { border-color: #999; background: #e8e8e8; }
+.swatch-future { border-color: #7b1fa2; border-style: dotted; border-width: 3px; background: transparent; }
+.role-line-future .role-line-swatch { border-style: dotted; border-width: 3px; }
 
 #debug {
   bottom: 292px;
