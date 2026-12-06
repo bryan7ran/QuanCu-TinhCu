@@ -12,6 +12,7 @@ html, body {
 
 #panel {
   position: absolute;
+  z-index: 2;
   top: 12px;
   left: 12px;
   max-width: min(320px, calc(100vw - 24px));
@@ -83,15 +84,16 @@ html, body {
 #legend {
   position: absolute;
   left: 12px;
-  bottom: 12px;
+  bottom: 56px;
+  z-index: 2;
   background: rgba(255, 255, 255, 0.94);
   border-radius: 10px;
   box-shadow: 0 2px 10px rgba(0, 0, 0, 0.25);
   padding: 10px 12px;
   color: #1a1a1a;
   font-size: 13px;
-  max-height: 45vh;
-  overflow-y: auto;
+  width: min(260px, calc(100vw - 24px));
+  box-sizing: border-box;
 }
 
 #legend-title {
@@ -115,9 +117,6 @@ html, body {
   border-radius: 2px;
 }
 
-.swatch-provinces { border-color: #1d5c8a; background: rgba(43, 123, 187, 0.25); }
-.swatch-districts { border-color: #b35a1e; background: rgba(224, 123, 57, 0.25); }
-.swatch-wards { border-color: #2c7355; background: rgba(61, 153, 112, 0.25); }
 .swatch-labels {
   display: inline-block;
   width: 18px;
@@ -134,10 +133,6 @@ html, body {
   bottom: 292px;
 }
 
-.swatch-current-2025 { border-color: #6a1b9a; background: rgba(142, 36, 170, 0.22); }
-.swatch-current-2025-wards { border-color: #8e24aa; background: rgba(186, 104, 200, 0.22); }
-.swatch-current-2026 { border-color: #ad1457; background: rgba(216, 27, 96, 0.20); }
-.swatch-current-2026-wards { border-color: #d81b60; background: rgba(240, 98, 146, 0.20); }
 #result-history { font-size: 12px; color: #444; margin-top: 6px; white-space: pre-line; }
 
 #result-note { font-size: 12px; color: #555; margin-top: 4px; }
@@ -165,11 +160,46 @@ html, body {
   color: #fff;
   font-weight: 600;
 }
-#legend label[hidden] { display: none; }
-.swatch-historical-1979 { border-color: #795548; background: #79554833; }
-.swatch-historical-1990 { border-color: #00838f; background: #00838f33; }
-.swatch-historical-1991 { border-color: #558b2f; background: #558b2f33; }
-.swatch-historical-1992 { border-color: #ef6c00; background: #ef6c0033; }
-.swatch-historical-1997 { border-color: #283593; background: #28359333; }
-.swatch-historical-2004 { border-color: #c62828; background: #c6282833; }
-.swatch-historical-2008 { border-color: #00695c; background: #00695c33; }
+
+.slider-block { margin-bottom: 6px; }
+.slider-heading {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+  margin-top: 6px;
+}
+.role-swatch {
+  display: inline-block;
+  width: 14px;
+  height: 10px;
+  border: 2px solid #123a63;
+  border-radius: 2px;
+  background: #123a63;
+}
+.comparison-swatch {
+  border-color: #cc5500;
+  border-style: dashed;
+  background: transparent;
+}
+#slider-readout { font-size: 12px; color: #444; margin: 2px 0 4px 24px; }
+.slider-row { display: flex; align-items: center; gap: 4px; }
+.slider-row button {
+  font: inherit;
+  font-size: 16px;
+  line-height: 1;
+  padding: 2px 8px;
+  border: 1px solid #bbb;
+  border-radius: 6px;
+  background: #f0f0f0;
+  cursor: pointer;
+}
+.slider-row button:disabled { opacity: 0.4; cursor: default; }
+#slider-primary { flex: 1; min-width: 0; }
+#slider-comparison {
+  width: 100%;
+  font: inherit;
+  font-size: 12px;
+  margin-top: 4px;
+  padding: 4px;
+}
